@@ -48,6 +48,42 @@ jobs:
           sh tools/ci/check_nm.sh build/librace_core.a
           sh tools/ci/check_fma.sh build/librace_core.a
 
+  fma-negative:
+    name: FMA reject ${{ matrix.os }} ${{ matrix.compiler }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        compiler: [gcc, clang]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned compilers
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y gcc-13 g++-13 clang-18 ninja-build cmake binutils
+          gcc-13 --version
+          clang-18 --version
+          gcc-13 --version | grep -F "13."
+          clang-18 --version | grep -F "18."
+
+      - name: Build with contraction and require the self-test to fail
+        run: |
+          set -eux
+          if [ "${{ matrix.compiler }}" = gcc ]; then
+            export CC=gcc-13 CXX=g++-13
+          else
+            export CC=clang-18 CXX=clang++-18
+          fi
+          cmake -S . -B build-fma -G Ninja -DCMAKE_BUILD_TYPE=Release -DRC_CONTRACT_FAST=ON
+          cmake --build build-fma --target test_fma_reject
+          ./build-fma/test_fma_reject
+
   sanitizers:
     name: Sanitizers
     runs-on: ubuntu-24.04

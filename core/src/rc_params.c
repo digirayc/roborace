@@ -45,7 +45,7 @@ double rc_abs(double x)
     return (x < 0.0) ? -x : x;
 }
 
-double rc_hypot2(double x, double y)
+double rc_length_sq(double x, double y)
 {
     return x * x + y * y;
 }
@@ -179,10 +179,10 @@ rc_status rc_preset_sprint(rc_vehicle_params *out)
     if (out == NULL) {
         return RC_ERR_NULL;
     }
-    /* Lighter, shorter wheelbase, oversteer-biased, more power. */
+    /* Lighter, shorter wheelbase, nearly neutral and still the liveliest preset. */
     out->mu = 1.18;
-    out->c_front = 6.05;
-    out->c_rear = 4.35;
+    out->c_front = 5.50;
+    out->c_rear = 5.45;
     out->lf = 0.128;
     out->lr = 0.142;
     out->h = 0.062;

@@ -9,7 +9,7 @@ static const double RC_KS_RELAX = 20.0;
 
 static double rc_speed(const rc_vehicle_state *state)
 {
-    return rcm_sqrt(rc_hypot2(state->vx, state->vy));
+    return rcm_sqrt(rc_length_sq(state->vx, state->vy));
 }
 
 static double rc_blend_weight(double speed)
@@ -26,24 +26,46 @@ static double rc_blend_weight(double speed)
     }
 }
 
+static int rc_command_drives(double vx, double accel)
+{
+    if (accel == 0.0) {
+        return 0;
+    }
+    if (vx == 0.0) {
+        return 1;
+    }
+    return (vx > 0.0 && accel > 0.0) || (vx < 0.0 && accel < 0.0);
+}
+
+static int rc_command_brakes(double vx, double accel)
+{
+    return (vx != 0.0) && (accel != 0.0) && !rc_command_drives(vx, accel);
+}
+
 static double rc_limit_accel(const rc_vehicle_params *params,
                              const rc_vehicle_state *state,
                              double accel)
 {
     double speed = rc_abs(state->vx);
-    double pos_limit = params->a_max;
-    if (speed > params->v_switch) {
-        pos_limit = params->a_max * params->v_switch / speed;
-    }
+
     if ((state->vx <= params->v_min && accel <= 0.0) ||
         (state->vx >= params->v_max && accel >= 0.0)) {
         return 0.0;
     }
     if (accel < -params->a_max) {
-        return -params->a_max;
+        accel = -params->a_max;
     }
-    if (accel > pos_limit) {
-        return pos_limit;
+    if (accel > params->a_max) {
+        accel = params->a_max;
+    }
+    if (rc_command_drives(state->vx, accel) && speed > params->v_switch) {
+        double drive_cap = params->a_max * params->v_switch / speed;
+        if (accel > drive_cap) {
+            accel = drive_cap;
+        }
+        if (accel < -drive_cap) {
+            accel = -drive_cap;
+        }
     }
     return accel;
 }
@@ -64,12 +86,63 @@ static double rc_steering_rate(const rc_vehicle_params *params,
     return rate;
 }
 
+static double rc_keep_axle_load(const rc_vehicle_params *params, double ax)
+{
+    if (params->h <= 0.0) {
+        return ax;
+    }
+    if (ax > params->gravity * params->lr / params->h) {
+        ax = params->gravity * params->lr / params->h;
+    }
+    if (ax < -params->gravity * params->lf / params->h) {
+        ax = -params->gravity * params->lf / params->h;
+    }
+    return ax;
+}
+
+static double rc_achieved_long_accel(const rc_vehicle_params *params,
+                                     const rc_vehicle_state *state,
+                                     double ax_cmd)
+{
+    double wheelbase = params->lf + params->lr;
+    double ax = ax_cmd;
+    double grip;
+
+    if (ax_cmd == 0.0) {
+        return 0.0;
+    }
+    if (rc_command_drives(state->vx, ax_cmd)) {
+        if (ax_cmd > 0.0) {
+            double den = wheelbase - params->mu * params->h;
+            grip = (den > 0.0) ? (params->mu * params->gravity * params->lf / den) : 0.0;
+            if (ax > grip) {
+                ax = grip;
+            }
+        } else {
+            double den = wheelbase + params->mu * params->h;
+            grip = -params->mu * params->gravity * params->lf / den;
+            if (ax < grip) {
+                ax = grip;
+            }
+        }
+    } else if (rc_command_brakes(state->vx, ax_cmd)) {
+        grip = params->mu * params->gravity;
+        if (ax > grip) {
+            ax = grip;
+        }
+        if (ax < -grip) {
+            ax = -grip;
+        }
+    }
+    return rc_keep_axle_load(params, ax);
+}
+
 static void rc_axle_loads(const rc_vehicle_params *params,
-                          double ax_cmd,
+                          double ax,
                           rc_vehicle_forces *forces)
 {
     double wheelbase = params->lf + params->lr;
-    double load_transfer = params->mass * ax_cmd * params->h / wheelbase;
+    double load_transfer = params->mass * ax * params->h / wheelbase;
     forces->front.fz = params->mass * params->gravity * params->lr / wheelbase - load_transfer;
     forces->rear.fz = params->mass * params->gravity * params->lf / wheelbase + load_transfer;
     if (forces->front.fz < 0.0) {
@@ -82,18 +155,16 @@ static void rc_axle_loads(const rc_vehicle_params *params,
 
 static void rc_split_fx(const rc_vehicle_params *params,
                         const rc_vehicle_state *state,
-                        double ax_cmd,
+                        double ax,
                         rc_vehicle_forces *forces)
 {
-    double demand = params->mass * ax_cmd;
+    double demand = params->mass * ax;
     double load_sum = forces->front.fz + forces->rear.fz;
-    int drive_forward = (ax_cmd >= 0.0 && state->vx >= 0.0);
 
-    /* Rear-wheel drive for positive body-x drive. Braking and reverse split by load. */
-    if (drive_forward) {
+    if (rc_command_drives(state->vx, ax)) {
         forces->front.fx = 0.0;
         forces->rear.fx = demand;
-    } else if (load_sum > 0.0) {
+    } else if (rc_command_brakes(state->vx, ax) && load_sum > 0.0) {
         forces->front.fx = demand * (forces->front.fz / load_sum);
         forces->rear.fx = demand * (forces->rear.fz / load_sum);
     } else {
@@ -106,6 +177,11 @@ static double rc_limit_fx(double fx, double fz, double mu)
 {
     double cap = mu * fz;
     return rc_clamp(fx, -cap, cap);
+}
+
+static double rc_slip_angle(double v_lat, double v_long)
+{
+    return rcm_atan2(v_lat, rc_abs(v_long));
 }
 
 static void rc_apply_lateral(rc_axle_force *axle, double mu, double stiffness, double slip)
@@ -137,6 +213,7 @@ void rc_deriv(const rc_vehicle_params *params,
 {
     rc_vehicle_forces forces;
     double ax_cmd;
+    double ax_tyre;
     double steer_rate;
     double speed;
     double blend;
@@ -145,7 +222,6 @@ void rc_deriv(const rc_vehicle_params *params,
     double sin_yaw = rcm_sin(state->yaw);
     double cos_delta = rcm_cos(state->steering_angle);
     double sin_delta = rcm_sin(state->steering_angle);
-    double vx_dot_ks;
     double vy_dot_ks;
     double yaw_accel_ks;
     double vx_dot_dyn;
@@ -153,14 +229,21 @@ void rc_deriv(const rc_vehicle_params *params,
     double yaw_accel_dyn;
     double fx_body_f;
     double fy_body_f;
+    double v_long_f;
+    double v_lat_f;
+    double v_long_wheel;
+    double v_lat_wheel;
+    double alpha_f;
+    double alpha_r;
 
     rc_zero_forces(&forces);
     ax_cmd = rc_limit_accel(params, state, command->target_acceleration);
     steer_rate = rc_steering_rate(params, state, command);
     speed = rc_speed(state);
     blend = rc_blend_weight(speed);
-    rc_axle_loads(params, ax_cmd, &forces);
-    rc_split_fx(params, state, ax_cmd, &forces);
+    ax_tyre = rc_achieved_long_accel(params, state, ax_cmd);
+    rc_axle_loads(params, ax_tyre, &forces);
+    rc_split_fx(params, state, ax_tyre, &forces);
     forces.front.fx = rc_limit_fx(forces.front.fx, forces.front.fz, params->mu);
     forces.rear.fx = rc_limit_fx(forces.rear.fx, forces.rear.fz, params->mu);
 
@@ -168,41 +251,35 @@ void rc_deriv(const rc_vehicle_params *params,
         double tan_delta = rcm_tan(state->steering_angle);
         double yaw_rate_ks = state->vx * tan_delta / wheelbase;
         double vy_ks = yaw_rate_ks * params->lr;
-        vx_dot_ks = ax_cmd;
         vy_dot_ks = RC_KS_RELAX * (vy_ks - state->vy);
         yaw_accel_ks = RC_KS_RELAX * (yaw_rate_ks - state->yaw_rate);
     }
 
-    vx_dot_dyn = vx_dot_ks;
-    vy_dot_dyn = vy_dot_ks;
-    yaw_accel_dyn = yaw_accel_ks;
-
-    if (blend > 0.0) {
-        double alpha_f =
-            rcm_atan2(state->vy + params->lf * state->yaw_rate, state->vx) -
-            state->steering_angle;
-        double alpha_r = rcm_atan2(state->vy - params->lr * state->yaw_rate, state->vx);
-        rc_apply_lateral(&forces.front, params->mu, params->c_front, alpha_f);
-        rc_apply_lateral(&forces.rear, params->mu, params->c_rear, alpha_r);
-        fx_body_f = forces.front.fx * cos_delta - forces.front.fy * sin_delta;
-        fy_body_f = forces.front.fx * sin_delta + forces.front.fy * cos_delta;
-        vx_dot_dyn = (fx_body_f + forces.rear.fx) / params->mass + state->vy * state->yaw_rate;
-        vy_dot_dyn = (fy_body_f + forces.rear.fy) / params->mass - state->vx * state->yaw_rate;
-        yaw_accel_dyn =
-            (params->lf * fy_body_f - params->lr * forces.rear.fy) / params->yaw_inertia;
-    }
+    v_long_f = state->vx;
+    v_lat_f = state->vy + params->lf * state->yaw_rate;
+    v_long_wheel = v_long_f * cos_delta + v_lat_f * sin_delta;
+    v_lat_wheel = -v_long_f * sin_delta + v_lat_f * cos_delta;
+    alpha_f = rc_slip_angle(v_lat_wheel, v_long_wheel);
+    alpha_r = rc_slip_angle(state->vy - params->lr * state->yaw_rate, state->vx);
+    rc_apply_lateral(&forces.front, params->mu, params->c_front, alpha_f);
+    rc_apply_lateral(&forces.rear, params->mu, params->c_rear, alpha_r);
+    fx_body_f = forces.front.fx * cos_delta - forces.front.fy * sin_delta;
+    fy_body_f = forces.front.fx * sin_delta + forces.front.fy * cos_delta;
+    vx_dot_dyn = (fx_body_f + forces.rear.fx) / params->mass + state->vy * state->yaw_rate;
+    vy_dot_dyn = (fy_body_f + forces.rear.fy) / params->mass - state->vx * state->yaw_rate;
+    yaw_accel_dyn = (params->lf * fy_body_f - params->lr * forces.rear.fy) / params->yaw_inertia;
 
     forces.steering_rate = steer_rate;
     forces.blend = blend;
     forces.ax_cmd = ax_cmd;
-    forces.ax = (1.0 - blend) * vx_dot_ks + blend * (vx_dot_dyn - state->vy * state->yaw_rate);
+    forces.ax = (fx_body_f + forces.rear.fx) / params->mass;
     forces.ay = (1.0 - blend) * vy_dot_ks + blend * (vy_dot_dyn + state->vx * state->yaw_rate);
     forces.yaw_accel = (1.0 - blend) * yaw_accel_ks + blend * yaw_accel_dyn;
 
     deriv_out->x = state->vx * cos_yaw - state->vy * sin_yaw;
     deriv_out->y = state->vx * sin_yaw + state->vy * cos_yaw;
     deriv_out->yaw = state->yaw_rate;
-    deriv_out->vx = (1.0 - blend) * vx_dot_ks + blend * vx_dot_dyn;
+    deriv_out->vx = vx_dot_dyn;
     deriv_out->vy = (1.0 - blend) * vy_dot_ks + blend * vy_dot_dyn;
     deriv_out->yaw_rate = forces.yaw_accel;
     deriv_out->steering_angle = steer_rate;

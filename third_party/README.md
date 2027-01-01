@@ -21,7 +21,6 @@ This directory holds vendored libraries. Each library keeps its upstream licence
   - `src/amd64_fpmath.h`
   - `src/aarch64_fpmath.h`
   - `src/e_atan2.c`
-  - `src/e_exp.c`
   - `src/e_rem_pio2.c`
   - `src/e_sqrt.c`
   - `src/k_cos.c`
@@ -43,5 +42,7 @@ This directory holds vendored libraries. Each library keeps its upstream licence
   - Every vendored math function and kernel is renamed with the prefix `rcm_`.
   - Long-double weak aliases were removed so the objects export only the double `rcm_` symbols.
   - Left shifts of possibly negative signed exponents were rewritten as unsigned shifts, then converted back. The numeric result is the two's-complement value the original code relied on, without undefined behaviour under UndefinedBehaviorSanitizer.
+  - The `ldexp` alias of `rcm_scalbn` in `src/s_scalbn.c` was removed so the archive exports no unprefixed math name.
+  - `src/e_exp.c` is not vendored. `tanh` uses `expm1`.
   - `include/rcm_math.h` was added as the declaration header used by the core.
   - The unused umbrella header `include/openlibm.h` was not kept, because it includes fenv headers that this subset does not vendor.

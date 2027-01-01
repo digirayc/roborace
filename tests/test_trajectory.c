@@ -2,6 +2,7 @@
 #include "harness.h"
 #include "race_core.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -32,6 +33,26 @@ static int read_goldens(const char *path, uint64_t out[7])
     return 1;
 }
 
+static void command_at(const rc_vehicle_params *params, int step, rc_command *command)
+{
+    if (step < 1500) {
+        command->target_steering_angle = 0.0;
+        command->target_acceleration = params->a_max;
+    } else if (step < 2200) {
+        command->target_steering_angle = params->steering_angle_limit;
+        command->target_acceleration = params->a_max;
+    } else if (step < 3200) {
+        command->target_steering_angle = -params->steering_angle_limit;
+        command->target_acceleration = -params->a_max;
+    } else if (step < 4200) {
+        command->target_steering_angle = 0.0;
+        command->target_acceleration = -params->a_max;
+    } else {
+        command->target_steering_angle = 0.5 * params->steering_angle_limit;
+        command->target_acceleration = -0.5 * params->a_max;
+    }
+}
+
 static void run_preset(const char *golden_a,
                        const char *golden_b,
                        rc_status (*preset)(rc_vehicle_params *))
@@ -44,6 +65,9 @@ static void run_preset(const char *golden_a,
     int step;
     const char *path = golden_a;
     int i;
+    int saw_above_switch = 0;
+    int saw_reverse = 0;
+    int saw_limit_steer = 0;
 
     RC_CHECK_STATUS(preset(&params), RC_OK);
     if (!read_goldens(golden_a, expect)) {
@@ -51,22 +75,22 @@ static void run_preset(const char *golden_a,
         RC_CHECK(read_goldens(golden_b, expect));
     }
     memset(&state, 0, sizeof(state));
-    state.vx = 3.0;
-    for (step = 0; step < 2500; ++step) {
-        command.target_steering_angle =
-            0.12 * ((step / 250) % 2 == 0 ? 1.0 : -1.0);
-        command.target_acceleration = (step < 800) ? 2.0 : -1.0;
-        if (command.target_steering_angle > params.steering_angle_limit) {
-            command.target_steering_angle = params.steering_angle_limit;
+    for (step = 0; step < 5000; ++step) {
+        command_at(&params, step, &command);
+        if (state.vx > params.v_switch) {
+            saw_above_switch = 1;
         }
-        if (command.target_steering_angle < -params.steering_angle_limit) {
-            command.target_steering_angle = -params.steering_angle_limit;
+        if (state.vx < 0.0) {
+            saw_reverse = 1;
         }
-        if (command.target_acceleration > params.a_max) {
-            command.target_acceleration = params.a_max;
+        if (fabs(state.steering_angle) >= 0.99 * params.steering_angle_limit) {
+            saw_limit_steer = 1;
         }
         RC_CHECK_STATUS(rc_vehicle_step(&params, &command, &state), RC_OK);
     }
+    RC_CHECK(saw_above_switch);
+    RC_CHECK(saw_limit_steer);
+    RC_CHECK(saw_reverse);
     got[0] = bits_of(state.x);
     got[1] = bits_of(state.y);
     got[2] = bits_of(state.yaw);

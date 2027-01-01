@@ -52,6 +52,10 @@ static void rc_fail_seed(uint64_t seed, const char *name)
     fprintf(stderr, "property %s failed with seed %llu\n", name, (unsigned long long)seed);
 }
 
+typedef rc_status (*rc_preset_fn)(rc_vehicle_params *);
+
+static const rc_preset_fn rc_presets[] = {rc_preset_default, rc_preset_touring, rc_preset_sprint};
+
 static void test_rest(void)
 {
     rc_vehicle_params params;
@@ -82,11 +86,31 @@ static rc_vehicle_state rc_mirror_state(rc_vehicle_state s)
     return s;
 }
 
-static void test_mirror(uint64_t seed)
+static double rc_pick_speed(const rc_vehicle_params *params, int trial)
 {
-    rc_vehicle_params params;
+    switch (trial % 8) {
+    case 0:
+        return params->v_min;
+    case 1:
+        return params->v_max;
+    case 2:
+        return 0.0;
+    case 3:
+        return 0.5;
+    case 4:
+        return 1.0;
+    case 5:
+        return 1.5;
+    case 6:
+        return rc_rng_span(params->v_min, 0.0);
+    default:
+        return rc_rng_span(0.0, params->v_max);
+    }
+}
+
+static void test_mirror_one(const rc_vehicle_params *params, uint64_t seed, const char *label)
+{
     int trial;
-    RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
     rc_rng_seed(seed);
     for (trial = 0; trial < 32; ++trial) {
         rc_vehicle_state left = rc_zero_state();
@@ -94,21 +118,28 @@ static void test_mirror(uint64_t seed)
         rc_command cmd_l;
         rc_command cmd_r;
         int step;
-        left.vx = rc_rng_span(2.0, 8.0);
+        left.vx = rc_pick_speed(params, trial);
         left.vy = rc_rng_span(-0.2, 0.2);
         left.yaw = rc_rng_span(-0.3, 0.3);
         left.yaw_rate = rc_rng_span(-0.2, 0.2);
         left.steering_angle = rc_rng_span(-0.1, 0.1);
-        cmd_l.target_steering_angle = rc_rng_span(-params.steering_angle_limit, params.steering_angle_limit);
-        cmd_l.target_acceleration = rc_rng_span(-params.a_max, params.a_max);
+        if (left.steering_angle > params->steering_angle_limit) {
+            left.steering_angle = params->steering_angle_limit;
+        }
+        if (left.steering_angle < -params->steering_angle_limit) {
+            left.steering_angle = -params->steering_angle_limit;
+        }
+        cmd_l.target_steering_angle =
+            rc_rng_span(-params->steering_angle_limit, params->steering_angle_limit);
+        cmd_l.target_acceleration = rc_rng_span(-params->a_max, params->a_max);
         right = rc_mirror_state(left);
         cmd_r.target_steering_angle = -cmd_l.target_steering_angle;
         cmd_r.target_acceleration = cmd_l.target_acceleration;
         for (step = 0; step < 400; ++step) {
             rc_vehicle_state mirrored;
-            if (rc_vehicle_step(&params, &cmd_l, &left) != RC_OK ||
-                rc_vehicle_step(&params, &cmd_r, &right) != RC_OK) {
-                rc_fail_seed(seed, "mirror");
+            if (rc_vehicle_step(params, &cmd_l, &left) != RC_OK ||
+                rc_vehicle_step(params, &cmd_r, &right) != RC_OK) {
+                rc_fail_seed(seed, label);
                 rc_test_fails += 1;
                 return;
             }
@@ -117,8 +148,8 @@ static void test_mirror(uint64_t seed)
                 mirrored.vx != right.vx || mirrored.vy != right.vy ||
                 mirrored.yaw_rate != right.yaw_rate ||
                 mirrored.steering_angle != right.steering_angle) {
-                rc_fail_seed(seed, "mirror");
-                fprintf(stderr, "trial %d step %d\n", trial, step);
+                rc_fail_seed(seed, label);
+                fprintf(stderr, "trial %d step %d vx %a\n", trial, step, left.vx);
                 rc_test_fails += 1;
                 return;
             }
@@ -126,11 +157,9 @@ static void test_mirror(uint64_t seed)
     }
 }
 
-static void test_friction(uint64_t seed)
+static void test_friction_one(const rc_vehicle_params *params, uint64_t seed, const char *label)
 {
-    rc_vehicle_params params;
     int trial;
-    RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
     rc_rng_seed(seed);
     for (trial = 0; trial < 400; ++trial) {
         rc_vehicle_state state = rc_zero_state();
@@ -140,27 +169,222 @@ static void test_friction(uint64_t seed)
         double lim_r;
         double n_f;
         double n_r;
-        state.vx = rc_rng_span(2.0, 12.0);
+        state.vx = rc_pick_speed(params, trial);
         state.vy = rc_rng_span(-1.0, 1.0);
         state.yaw_rate = rc_rng_span(-1.5, 1.5);
-        state.steering_angle = rc_rng_span(-params.steering_angle_limit, params.steering_angle_limit);
+        state.steering_angle =
+            rc_rng_span(-params->steering_angle_limit, params->steering_angle_limit);
         command.target_steering_angle =
-            rc_rng_span(-params.steering_angle_limit, params.steering_angle_limit);
-        command.target_acceleration = rc_rng_span(-params.a_max, params.a_max);
-        if (rc_vehicle_eval(&params, &state, &command, &forces) != RC_OK) {
-            rc_fail_seed(seed, "friction");
+            rc_rng_span(-params->steering_angle_limit, params->steering_angle_limit);
+        command.target_acceleration = rc_rng_span(-params->a_max, params->a_max);
+        if (rc_vehicle_eval(params, &state, &command, &forces) != RC_OK) {
+            rc_fail_seed(seed, label);
             rc_test_fails += 1;
             return;
         }
-        lim_f = params.mu * forces.front.fz;
-        lim_r = params.mu * forces.rear.fz;
+        lim_f = params->mu * forces.front.fz;
+        lim_r = params->mu * forces.rear.fz;
         n_f = hypot(forces.front.fx, forces.front.fy);
         n_r = hypot(forces.rear.fx, forces.rear.fy);
-        if (n_f > lim_f || n_r > lim_r) {
-            rc_fail_seed(seed, "friction");
+        if (n_f > lim_f * (1.0 + 1e-12) || n_r > lim_r * (1.0 + 1e-12)) {
+            rc_fail_seed(seed, label);
             fprintf(stderr, "trial %d front %a / %a rear %a / %a\n", trial, n_f, lim_f, n_r, lim_r);
             rc_test_fails += 1;
             return;
+        }
+    }
+}
+
+static void test_all_presets_properties(void)
+{
+    int i;
+    for (i = 0; i < 3; ++i) {
+        rc_vehicle_params params;
+        rc_vehicle_params low;
+        RC_CHECK_STATUS(rc_presets[i](&params), RC_OK);
+        test_mirror_one(&params, (uint64_t)0xC0FFEE1234ULL + (uint64_t)i, "mirror");
+        test_friction_one(&params, (uint64_t)0xC0FFEE5678ULL + (uint64_t)i, "friction");
+        low = params;
+        low.mu = 0.2;
+        RC_CHECK_STATUS(rc_params_validate(&low), RC_OK);
+        test_mirror_one(&low, (uint64_t)0xC0FFEE9ABCULL + (uint64_t)i, "mirror-low-grip");
+        test_friction_one(&low, (uint64_t)0xC0FFEDEF0ULL + (uint64_t)i, "friction-low-grip");
+    }
+}
+
+static void test_straight_reverse(void)
+{
+    int i;
+    for (i = 0; i < 3; ++i) {
+        rc_vehicle_params params;
+        rc_vehicle_state state = rc_zero_state();
+        rc_command command;
+        rc_vehicle_forces forces;
+        int step;
+        RC_CHECK_STATUS(rc_presets[i](&params), RC_OK);
+        state.vx = -3.0;
+        command.target_steering_angle = 0.0;
+        command.target_acceleration = 0.0;
+        RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &forces), RC_OK);
+        RC_CHECK(fabs(forces.front.fy) < 1.0);
+        RC_CHECK(fabs(forces.rear.fy) < 1.0);
+        RC_CHECK(fabs(forces.ay) < 0.5);
+        for (step = 0; step < 500; ++step) {
+            RC_CHECK_STATUS(rc_vehicle_step(&params, &command, &state), RC_OK);
+        }
+        if (fabs(state.y) > 1e-9 || fabs(state.yaw) > 1e-9 || fabs(state.vy) > 1e-9 ||
+            fabs(state.yaw_rate) > 1e-9) {
+            fprintf(stderr, "straight reverse preset %d y=%a yaw=%a vy=%a r=%a\n", i, state.y,
+                    state.yaw, state.vy, state.yaw_rate);
+            rc_test_fails += 1;
+        }
+        RC_CHECK(state.vx < 0.0);
+    }
+}
+
+static void test_reverse_steer_mirror(void)
+{
+    int i;
+    for (i = 0; i < 3; ++i) {
+        rc_vehicle_params params;
+        rc_vehicle_state left = rc_zero_state();
+        rc_vehicle_state right = rc_zero_state();
+        rc_command cmd_l;
+        rc_command cmd_r;
+        rc_vehicle_state mirrored;
+        int step;
+        RC_CHECK_STATUS(rc_presets[i](&params), RC_OK);
+        left.vx = -3.0;
+        left.steering_angle = 0.05;
+        right.vx = -3.0;
+        right.steering_angle = -0.05;
+        cmd_l.target_steering_angle = 0.05;
+        cmd_l.target_acceleration = -1.0;
+        cmd_r.target_steering_angle = -0.05;
+        cmd_r.target_acceleration = -1.0;
+        for (step = 0; step < 500; ++step) {
+            RC_CHECK_STATUS(rc_vehicle_step(&params, &cmd_l, &left), RC_OK);
+            RC_CHECK_STATUS(rc_vehicle_step(&params, &cmd_r, &right), RC_OK);
+        }
+        RC_CHECK(fabs(left.y) > 1e-4);
+        RC_CHECK(left.y * right.y < 0.0);
+        mirrored = rc_mirror_state(left);
+        if (mirrored.x != right.x || mirrored.y != right.y || mirrored.yaw != right.yaw ||
+            mirrored.vx != right.vx || mirrored.vy != right.vy ||
+            mirrored.yaw_rate != right.yaw_rate || mirrored.steering_angle != right.steering_angle) {
+            fprintf(stderr, "reverse mirror preset %d left y=%a right y=%a\n", i, left.y, right.y);
+            rc_test_fails += 1;
+        }
+    }
+}
+
+static void test_force_continuity(void)
+{
+    rc_vehicle_params params;
+    rc_vehicle_state state = rc_zero_state();
+    rc_command command;
+    rc_vehicle_forces a;
+    rc_vehicle_forces b;
+    RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
+    command.target_steering_angle = 0.0;
+    command.target_acceleration = 0.0;
+
+    state.vx = -3.0;
+    state.vy = 0.0;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &a), RC_OK);
+    state.vy = -1e-9;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &b), RC_OK);
+    RC_CHECK(fabs(a.front.fy - b.front.fy) < 1.0);
+    RC_CHECK(fabs(a.rear.fy - b.rear.fy) < 1.0);
+    RC_CHECK(fabs(a.ay - b.ay) < 0.5);
+
+    state.vx = 0.0;
+    state.vy = 0.2;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &a), RC_OK);
+    state.vx = 1e-9;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &b), RC_OK);
+    RC_CHECK(fabs(a.ay - b.ay) < 0.5);
+    state.vx = -1e-9;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &b), RC_OK);
+    RC_CHECK(fabs(a.ay - b.ay) < 0.5);
+
+    state.vx = 2.0;
+    state.vy = 0.0;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &a), RC_OK);
+    state.vy = 1e-9;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &b), RC_OK);
+    RC_CHECK(fabs(a.ay - b.ay) < 0.5);
+}
+
+static void test_accel_limits(void)
+{
+    rc_vehicle_params params;
+    rc_vehicle_state state = rc_zero_state();
+    rc_command command;
+    rc_vehicle_forces forces;
+    double limit;
+
+    RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
+    command.target_steering_angle = 0.0;
+    command.target_acceleration = params.a_max;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &forces), RC_OK);
+    printf("ACCEL default_start ax=%g fx_r=%g\n", forces.ax, forces.rear.fx);
+    RC_CHECK(forces.ax < 8.0);
+    RC_CHECK(forces.ax > 6.0);
+    RC_CHECK(hypot(forces.ax, forces.ay) <= params.mu * params.gravity + 1e-9);
+
+    params.mu = 0.2;
+    command.target_acceleration = params.a_max;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &forces), RC_OK);
+    printf("ACCEL lowgrip_start ax=%g\n", forces.ax);
+    RC_CHECK(forces.ax < 1.1);
+    RC_CHECK(forces.ax > 0.9);
+    RC_CHECK(hypot(forces.ax, forces.ay) <= params.mu * params.gravity + 1e-9);
+
+    state.vx = 0.45;
+    command.target_acceleration = -params.a_max;
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &forces), RC_OK);
+    limit = params.mu * params.gravity;
+    printf("ACCEL lowgrip_brake ax=%g limit=%g\n", forces.ax, limit);
+    RC_CHECK(fabs(forces.ax) <= limit + 1e-9);
+    RC_CHECK(hypot(forces.ax, forces.ay) <= limit + 1e-9);
+}
+
+static void test_stability_one(const rc_vehicle_params *params, double vx0)
+{
+    rc_vehicle_state state = rc_zero_state();
+    rc_command command;
+    int step;
+    state.vx = vx0;
+    command.target_steering_angle = 0.01;
+    command.target_acceleration = 0.0;
+    for (step = 0; step < 100; ++step) {
+        RC_CHECK_STATUS(rc_vehicle_step(params, &command, &state), RC_OK);
+    }
+    command.target_steering_angle = 0.0;
+    for (step = 0; step < 2000; ++step) {
+        RC_CHECK_STATUS(rc_vehicle_step(params, &command, &state), RC_OK);
+    }
+    if (fabs(state.yaw_rate) > 0.5 || fabs(state.yaw) > 1.0 || state.vx * vx0 <= 0.0) {
+        fprintf(stderr, "stability vx0=%a yaw=%a yaw_rate=%a vx=%a\n", vx0, state.yaw, state.yaw_rate,
+                state.vx);
+        rc_test_fails += 1;
+    }
+}
+
+static void test_stability(void)
+{
+    int i;
+    for (i = 0; i < 3; ++i) {
+        rc_vehicle_params params;
+        RC_CHECK_STATUS(rc_presets[i](&params), RC_OK);
+        test_stability_one(&params, 2.0);
+        test_stability_one(&params, 0.5 * (params.v_switch + params.v_max));
+        test_stability_one(&params, params.v_max);
+        test_stability_one(&params, -2.0);
+        test_stability_one(&params, params.v_min);
+        if (i == 2) {
+            test_stability_one(&params, 8.0);
         }
     }
 }
@@ -186,11 +410,13 @@ static void test_nonfinite(void)
 
 int main(void)
 {
-    const uint64_t seed_mirror = 0xC0FFEE1234ULL;
-    const uint64_t seed_friction = 0xC0FFEE5678ULL;
     test_rest();
-    test_mirror(seed_mirror);
-    test_friction(seed_friction);
+    test_all_presets_properties();
+    test_straight_reverse();
+    test_reverse_steer_mirror();
+    test_force_continuity();
+    test_accel_limits();
+    test_stability();
     test_nonfinite();
     return rc_test_end();
 }

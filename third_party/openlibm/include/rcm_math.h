@@ -18,7 +18,6 @@ double rcm_fabs(double x);
 double rcm_copysign(double x, double y);
 double rcm_floor(double x);
 double rcm_scalbn(double x, int n);
-double rcm_exp(double x);
 double rcm_expm1(double x);
 
 #ifdef __cplusplus

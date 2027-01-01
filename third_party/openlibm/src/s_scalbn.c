@@ -55,8 +55,5 @@ rcm_scalbn (double x, int n)
         } 
 	k += 54;				/* subnormal result */
 	SET_HIGH_WORD(x,(hx&0x800fffff)|(k<<20));
-        return x*twom54;
+	return x*twom54;
 }
-
-
-openlibm_strong_reference(rcm_scalbn, ldexp);

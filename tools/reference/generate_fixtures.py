@@ -10,7 +10,6 @@ from __future__ import annotations
 import importlib.util
 import math
 import pathlib
-import struct
 
 ROOT = pathlib.Path(__file__).resolve().parent
 COMMIT = "4fdb9c7e6fb7c701290f4dc18377d07c1681724f"
@@ -87,10 +86,6 @@ def rk4_step(model, state, target_steer, accel):
     return nxt
 
 
-def bits(x):
-    return struct.unpack(">Q", struct.pack(">d", float(x)))[0]
-
-
 def run_scenario(model, name, state0, steps, command_fn):
     import numpy as np
 
@@ -105,7 +100,6 @@ def run_scenario(model, name, state0, steps, command_fn):
         speed = abs(float(state[3]))
         yaw_rate = float(state[5])
         ay = speed * yaw_rate
-        # linear reference lateral demand estimate from steer
         ay_hist.append(ay)
         yaw_hist.append(yaw_rate)
         grip_hist.append(abs(ay) / (PARAMS["mu"] * 9.81))
@@ -197,27 +191,6 @@ def main():
                 f"{final[0]:.17g} {final[1]:.17g} {final[4]:.17g} {final[3]:.17g} "
                 f"{final[5]:.17g} {steady:.17g} {sc['ay_max']:.17g} {sc['grip_max']:.17g}\n"
             )
-            traj = out / f"{sc['name']}.traj"
-            with traj.open("w", encoding="utf-8") as tf:
-                tf.write(f"commit {COMMIT}\n")
-                tf.write(f"name {sc['name']}\n")
-                tf.write(f"steps {len(sc['rows'])}\n")
-                for i, state, steer, accel, distance, ay in sc["rows"]:
-                    v = float(state[3])
-                    beta = float(state[6])
-                    vx = v * math.cos(beta)
-                    vy = v * math.sin(beta)
-                    tf.write(
-                        f"{i} {steer:.17g} {accel:.17g} {float(state[0]):.17g} "
-                        f"{float(state[1]):.17g} {float(state[4]):.17g} {vx:.17g} "
-                        f"{vy:.17g} {float(state[5]):.17g} {float(state[2]):.17g} "
-                        f"{distance:.17g} {ay:.17g}\n"
-                    )
-                tf.write(
-                    "final "
-                    + " ".join(f"{float(x):.17g}" for x in final)
-                    + "\n"
-                )
     print(f"wrote fixtures under {out}")
     for sc in scenarios + [grip]:
         print(
