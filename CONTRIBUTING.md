@@ -14,7 +14,9 @@ Describe what changed, why, how it was verified, and any deviation from the task
 
 ## Developer Certificate of Origin
 
-Every commit must be signed off under the Developer Certificate of Origin 1.1. The text is in [DCO](DCO). Add a `Signed-off-by` trailer that matches the commit author. By signing off, you certify the DCO for that contribution.
+Every commit must be signed off under the Developer Certificate of Origin 1.1, including merge commits. The text is in [DCO](DCO). Add a `Signed-off-by` trailer that matches the commit author. By signing off, you certify the DCO for that contribution.
+
+Update a branch by rebasing on `master`, not by merging `master` into it.
 
 ## Code written with AI tools
 

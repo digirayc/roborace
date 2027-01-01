@@ -48,6 +48,10 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin "$BASE_SHA"
+          if ! commits="$(git rev-list "${BASE_SHA}..${HEAD_SHA}")"; then
+            echo "Could not list commits between ${BASE_SHA} and ${HEAD_SHA}"
+            exit 1
+          fi
           fail=0
           while IFS= read -r commit; do
             [ -n "$commit" ] || continue
@@ -61,5 +65,5 @@ jobs:
               echo "Expected trailer: Signed-off-by: <author name> <author email>"
               fail=1
             fi
-          done < <(git rev-list --no-merges "${BASE_SHA}..${HEAD_SHA}")
+          done <<< "$commits"
           exit "$fail"

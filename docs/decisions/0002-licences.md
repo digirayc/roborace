@@ -2,7 +2,7 @@
 
 ## Context
 
-The brain is a common good. People must be able to use it, change it, sell it and build on it. Race logs must be rebuildable and reusable so that anyone can check a pilot’s memory and replay a race. The copyright line is “The Roborace contributors”.
+The brain is a common good. People must be able to use it, change it, sell it and build on it. Race logs must be public and reusable, so that anyone can rebuild a pilot’s memory from them and replay a race. The copyright line is “The Roborace contributors”.
 
 ## Decision
 
