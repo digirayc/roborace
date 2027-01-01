@@ -152,7 +152,7 @@ rc_status rc_race_step(rc_race *race, rc_event *events, int event_cap, int *even
         }
     }
     *race = staged;
-    memcpy(events, local, (size_t)count * sizeof(rc_event));
+    memcpy(events, local, (size_t)count * sizeof(rc_event)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
     *event_count = count;
     return RC_OK;
 }

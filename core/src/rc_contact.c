@@ -5,7 +5,8 @@
 
 enum { RC_MAX_MANIFOLDS = 128 };
 
-static void rc_rotate(double x, double y, double yaw, double *ox, double *oy)
+static void rc_rotate(double x, double y, double yaw, double *ox, /* NOLINT(bugprone-easily-swappable-parameters) */
+                      double *oy)
 {
     double c = rcm_cos(yaw);
     double s = rcm_sin(yaw);
@@ -46,7 +47,8 @@ void rc_body_build(const rc_vehicle_params *params, const rc_vehicle_state *stat
     }
 }
 
-static void rc_project(const rc_body *body, double ax, double ay, double *min_out, double *max_out)
+static void rc_project(const rc_body *body, double ax, double ay, double *min_out, /* NOLINT(bugprone-easily-swappable-parameters) */
+                       double *max_out)
 {
     int i;
     double v = rc_dot(body->corner_x[0], body->corner_y[0], ax, ay);
@@ -81,7 +83,7 @@ static double rc_overlap_on_axis(const rc_body *a, const rc_body *b, double ax, 
     }
 }
 
-static int rc_clip_edge(double x0,
+static int rc_clip_edge(double x0, /* NOLINT(bugprone-easily-swappable-parameters) */
                         double y0,
                         double x1,
                         double y1,
@@ -89,7 +91,7 @@ static int rc_clip_edge(double x0,
                         double py,
                         double nx,
                         double ny,
-                        double *ox0,
+                        double *ox0, /* NOLINT(bugprone-easily-swappable-parameters) */
                         double *oy0,
                         double *ox1,
                         double *oy1)
@@ -333,13 +335,13 @@ static int rc_detect_car_car_ordered(const rc_body *a, const rc_body *b, rc_mani
     return 1;
 }
 
-static void rc_nearest_on_seg(double px,
+static void rc_nearest_on_seg(double px, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double py,
-                              double ax,
+                              double ax, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double ay,
                               double bx,
                               double by,
-                              double *qx,
+                              double *qx, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double *qy,
                               double *dist2)
 {
@@ -367,11 +369,11 @@ static void rc_nearest_on_seg(double px,
     *dist2 = dx * dx + dy * dy;
 }
 
-static int rc_aabb_farther(double px,
+static int rc_aabb_farther(double px, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double py,
-                           double minx,
+                           double minx, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double miny,
-                           double maxx,
+                           double maxx, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double maxy,
                            double best2)
 {
@@ -390,8 +392,9 @@ static int rc_aabb_farther(double px,
     return dx * dx + dy * dy > best2;
 }
 
-static void rc_wall_seg(const rc_track *track, int side, int i, double *ax, double *ay, double *bx,
-                        double *by)
+static void rc_wall_seg(const rc_track *track, int side, /* NOLINT(bugprone-easily-swappable-parameters) */
+                        int i, double *ax, double *ay, /* NOLINT(bugprone-easily-swappable-parameters) */
+                        double *bx, double *by)
 {
     int n = rc_next_index(i, track->point_count);
     if (side == 0) {
@@ -407,7 +410,8 @@ static void rc_wall_seg(const rc_track *track, int side, int i, double *ax, doub
     }
 }
 
-static void rc_inward_at(const rc_track *track, int side, int i, double *nx, double *ny)
+static void rc_inward_at(const rc_track *track, int side, int i, /* NOLINT(bugprone-easily-swappable-parameters) */
+                         double *nx, double *ny)
 {
     if (side == 0) {
         *nx = -track->nrm_x[i];
@@ -421,7 +425,7 @@ static void rc_inward_at(const rc_track *track, int side, int i, double *nx, dou
 static int rc_corner_solid(const rc_track *track,
                            int side,
                            int seg,
-                           double px,
+                           double px, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double py,
                            double qx,
                            double qy)
@@ -467,7 +471,8 @@ static int rc_corner_solid(const rc_track *track,
     }
 }
 
-static int rc_point_in_body(const rc_body *body, double x, double y)
+static int rc_point_in_body(const rc_body *body, double x, double y) /* NOLINT(bugprone-easily-swappable-parameters) */
+
 {
     double dx = x - body->cx;
     double dy = y - body->cy;
@@ -678,7 +683,7 @@ void rc_contact_to_body(rc_vehicle_state *state, double wx, double wy)
 }
 
 static void rc_point_velocity(const rc_vehicle_state *state,
-                              double wx,
+                              double wx, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double wy,
                               double px,
                               double py,
@@ -695,7 +700,7 @@ static void rc_apply_impulse(const rc_vehicle_params *params,
                              rc_vehicle_state *state,
                              double *wx,
                              double *wy,
-                             double px,
+                             double px, /* NOLINT(bugprone-easily-swappable-parameters) */
                              double py,
                              double ix,
                              double iy)
@@ -754,16 +759,16 @@ static void rc_solve_point(const rc_vehicle_params *pa,
                            double *way,
                            const rc_vehicle_params *pb,
                            rc_vehicle_state *sb,
-                           double *wbx,
+                           double *wbx, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double *wby,
-                           int has_b,
-                           double px,
-                           double py,
-                           double nx,
+                           int has_b, /* NOLINT(bugprone-easily-swappable-parameters) */
+                           double px, /* NOLINT(bugprone-easily-swappable-parameters) */
+                           double py, /* NOLINT(bugprone-easily-swappable-parameters) */
+                           double nx, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double ny,
-                           double restitution,
+                           double restitution, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double friction,
-                           double *ix_out,
+                           double *ix_out, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double *iy_out)
 {
     double tx = -ny;
@@ -848,7 +853,7 @@ static void rc_solve_point(const rc_vehicle_params *pa,
 
 static void rc_log_impulse(rc_impulse_log *log,
                            const rc_manifold *man,
-                           double px,
+                           double px, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double py,
                            double ax,
                            double ay)
@@ -916,7 +921,7 @@ int rc_contact_solve_velocity(const rc_vehicle_params *params,
     int nm;
 
     if (log != NULL) {
-        memset(log, 0, sizeof(*log));
+        memset(log, 0, sizeof(*log)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
     }
     for (i = 0; i < car_count; ++i) {
         used[i] = 0;
@@ -960,9 +965,7 @@ int rc_contact_solve_velocity(const rc_vehicle_params *params,
                 if (un < -RC_APPROACH_STOP) {
                     double speed = -un;
                     int better = 0;
-                    if (best < 0) {
-                        better = 1;
-                    } else if (speed > best_speed + RC_APPROACH_TIE) {
+                    if (best < 0 || speed > best_speed + RC_APPROACH_TIE) {
                         better = 1;
                     } else if (rc_abs(speed - best_speed) <= RC_APPROACH_TIE) {
                         int best_wall = mans[best].car_b < 0;
@@ -1083,10 +1086,10 @@ static void rc_apply_position(const rc_vehicle_params *pa,
                               rc_vehicle_state *sa,
                               const rc_vehicle_params *pb,
                               rc_vehicle_state *sb,
-                              int has_b,
-                              double px,
+                              int has_b, /* NOLINT(bugprone-easily-swappable-parameters) */
+                              double px, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double py,
-                              double nx,
+                              double nx, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double ny,
                               double corr)
 {

@@ -62,7 +62,7 @@ double rc_cross(double ax, double ay, double bx, double by)
     return ax * by - ay * bx;
 }
 
-int rc_next_index(int i, int n)
+int rc_next_index(int i, int n) /* NOLINT(bugprone-easily-swappable-parameters) */
 {
     int j = i + 1;
     if (j == n) {
@@ -71,7 +71,7 @@ int rc_next_index(int i, int n)
     return j;
 }
 
-int rc_prev_index(int i, int n)
+int rc_prev_index(int i, int n) /* NOLINT(bugprone-easily-swappable-parameters) */
 {
     if (i == 0) {
         return n - 1;

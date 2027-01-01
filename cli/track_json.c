@@ -71,8 +71,7 @@ rc_status rc_track_json_read(const char *buf,
         return RC_ERR_RANGE;
     }
 
-    /* yyjson_read takes char*; without INSITU it does not write the buffer. */
-    doc = yyjson_read((char *)(void *)buf, len, YYJSON_READ_STOP_WHEN_DONE);
+    doc = yyjson_read(buf, len, YYJSON_READ_STOP_WHEN_DONE);
     if (doc == NULL) {
         return RC_ERR_TRACK;
     }
@@ -200,7 +199,7 @@ rc_status rc_track_json_read(const char *buf,
         lines[i] = (int)yyjson_get_sint(yyjson_arr_get(lines_v, i));
     }
 
-    memcpy(name, name_str, name_len);
+    memcpy(name, name_str, name_len); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
     name[name_len] = '\0';
     *point_count = (int)npoints;
     *line_count = (int)nlines;

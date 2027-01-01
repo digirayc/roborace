@@ -5,7 +5,7 @@
 
 void rc_front_middle(const rc_vehicle_params *params,
                      const rc_vehicle_state *state,
-                     double *x,
+                     double *x, /* NOLINT(bugprone-easily-swappable-parameters) */
                      double *y)
 {
     double dist = 0.5 * (params->lf - params->lr) + 0.5 * params->length;
@@ -15,7 +15,7 @@ void rc_front_middle(const rc_vehicle_params *params,
 
 static void rc_event_clear(rc_event *event)
 {
-    memset(event, 0, sizeof(*event));
+    memset(event, 0, sizeof(*event)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
 }
 
 static int rc_push_event(rc_event *events, int event_cap, int *count, const rc_event *event)
@@ -113,13 +113,13 @@ static int rc_emit_contacts(const rc_impulse_log *log,
 }
 
 static int rc_line_cross(const rc_track *track,
-                         int line_index,
-                         double x0,
+                         int line_index, /* NOLINT(bugprone-easily-swappable-parameters) */
+                         double x0, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double y0,
-                         double x1,
+                         double x1, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double y1,
                          double *fraction_out,
-                         double *x_out,
+                         double *x_out, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double *y_out,
                          int *direction_out)
 {

@@ -119,7 +119,7 @@ jobs:
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
           cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DRC_SANITIZE_ADDRESS=ON
           cmake --build build-asan
-          ctest --test-dir build-asan --output-on-failure
+          ctest --test-dir build-asan --output-on-failure -j "$(nproc)"
 
       - name: MemorySanitizer
         run: |
@@ -127,7 +127,7 @@ jobs:
           export CC=clang-18 CXX=clang++-18
           cmake -S . -B build-msan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DRC_SANITIZE_MEMORY=ON
           cmake --build build-msan
-          ctest --test-dir build-msan --output-on-failure
+          ctest --test-dir build-msan --output-on-failure -j "$(nproc)"
 
   static-analysis:
     name: Static analysis

@@ -62,7 +62,9 @@ static double rc_signed_to_cross(const rc_track_point *points,
     return rc_dot(x - points->x, y - points->y, geom->dir_x, geom->dir_y);
 }
 
-static int rc_on_segment(double ax, double ay, double bx, double by, double px, double py)
+static int rc_on_segment(double ax, double ay, /* NOLINT(bugprone-easily-swappable-parameters) */
+                         double bx, double by, /* NOLINT(bugprone-easily-swappable-parameters) */
+                         double px, double py)
 {
     double abx = bx - ax;
     double aby = by - ay;
@@ -130,7 +132,7 @@ static int rc_segments_touch(double ax,
 static void rc_wall_ends(const rc_track_geom *a,
                          const rc_track_geom *b,
                          int side,
-                         double *ax,
+                         double *ax, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double *ay,
                          double *bx,
                          double *by)
@@ -148,7 +150,9 @@ static void rc_wall_ends(const rc_track_geom *a,
     }
 }
 
-static int rc_wall_share(int n, int side_a, int i, int side_b, int j)
+static int rc_wall_share(int n, int side_a, int i, /* NOLINT(bugprone-easily-swappable-parameters) */
+                         int side_b, int j) /* NOLINT(bugprone-easily-swappable-parameters) */
+
 {
     int i1 = rc_next_index(i, n);
     int j1 = rc_next_index(j, n);
@@ -321,12 +325,13 @@ static void rc_fill_track(rc_track *track,
 {
     int i;
 
-    memset(track, 0, sizeof(*track));
+    memset(track, 0, sizeof(*track)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
     track->point_count = point_count;
     track->line_count = line_count;
     for (i = 0; i < point_count; ++i) {
         rc_track_geom geom;
         int next = rc_next_index(i, point_count);
+        memset(&geom, 0, sizeof(geom)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
         track->point[i] = points[i];
         (void)rc_point_geom(points, point_count, i, &geom);
         track->dir_x[i] = geom.dir_x;
