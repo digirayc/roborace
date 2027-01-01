@@ -82,7 +82,6 @@ typedef struct rc_vehicle_forces {
     double ay;
     double yaw_accel;
     double steering_rate;
-    double blend;
     double ax_cmd;
 } rc_vehicle_forces;
 

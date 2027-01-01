@@ -389,6 +389,225 @@ static void test_stability(void)
     }
 }
 
+static double rc_kinetic(const rc_vehicle_params *params, const rc_vehicle_state *state)
+{
+    return 0.5 * params->mass * (state->vx * state->vx + state->vy * state->vy) +
+           0.5 * params->yaw_inertia * state->yaw_rate * state->yaw_rate;
+}
+
+static void rc_pick_combined_state(const rc_vehicle_params *params,
+                                 int trial,
+                                 rc_vehicle_state *state)
+{
+    if ((trial % 2) == 0) {
+        state->vx = rc_rng_span(-0.8, 0.8);
+        state->vy = rc_rng_span(-0.6, 0.6);
+    } else if ((trial % 4) == 1) {
+        state->vx = rc_rng_span(params->v_min, 0.0);
+        state->vy = rc_rng_span(-1.5, 1.5);
+    } else {
+        state->vx = rc_rng_span(0.0, params->v_max);
+        state->vy = rc_rng_span(-1.5, 1.5);
+    }
+    if (state->vx < params->v_min) {
+        state->vx = params->v_min;
+    }
+    if (state->vx > params->v_max) {
+        state->vx = params->v_max;
+    }
+}
+
+static void test_combined_grip_one(const rc_vehicle_params *params, uint64_t seed, const char *label)
+{
+    int trial;
+    int below = 0;
+    const int trials = 2000;
+    rc_rng_seed(seed);
+    for (trial = 0; trial < trials; ++trial) {
+        rc_vehicle_state state = rc_zero_state();
+        rc_command command;
+        rc_vehicle_forces forces;
+        double speed;
+        double limit = params->mu * params->gravity;
+        rc_pick_combined_state(params, trial, &state);
+        state.yaw_rate = rc_rng_span(-2.0, 2.0);
+        state.steering_angle =
+            rc_rng_span(-params->steering_angle_limit, params->steering_angle_limit);
+        command.target_steering_angle =
+            rc_rng_span(-params->steering_angle_limit, params->steering_angle_limit);
+        command.target_acceleration = rc_rng_span(-params->a_max, params->a_max);
+        speed = hypot(state.vx, state.vy);
+        if (speed < 1.5) {
+            below += 1;
+        }
+        if (rc_vehicle_eval(params, &state, &command, &forces) != RC_OK) {
+            rc_fail_seed(seed, label);
+            rc_test_fails += 1;
+            return;
+        }
+        if (hypot(forces.ax, forces.ay) > limit * (1.0 + 1e-12)) {
+            rc_fail_seed(seed, label);
+            fprintf(stderr, "trial %d speed %a hypot %a limit %a\n", trial, speed,
+                    hypot(forces.ax, forces.ay), limit);
+            rc_test_fails += 1;
+            return;
+        }
+    }
+    if (below < trials / 2) {
+        rc_fail_seed(seed, label);
+        fprintf(stderr, "combined grip had only %d states below 1.5 m/s\n", below);
+        rc_test_fails += 1;
+    }
+}
+
+static void test_energy_one(const rc_vehicle_params *params, uint64_t seed, const char *label)
+{
+    int run;
+    rc_rng_seed(seed);
+    for (run = 0; run < 8; ++run) {
+        rc_vehicle_state state = rc_zero_state();
+        rc_command command;
+        int step;
+        state.vx = rc_rng_span(params->v_min, params->v_max);
+        state.vy = rc_rng_span(-1.0, 1.0);
+        state.yaw = rc_rng_span(-0.4, 0.4);
+        state.yaw_rate = rc_rng_span(-1.5, 1.5);
+        state.steering_angle =
+            rc_rng_span(-params->steering_angle_limit, params->steering_angle_limit);
+        command.target_steering_angle =
+            rc_rng_span(-params->steering_angle_limit, params->steering_angle_limit);
+        command.target_acceleration = 0.0;
+        for (step = 0; step < 1000; ++step) {
+            double before = rc_kinetic(params, &state);
+            double after;
+            double slack;
+            if (rc_vehicle_step(params, &command, &state) != RC_OK) {
+                rc_fail_seed(seed, label);
+                rc_test_fails += 1;
+                return;
+            }
+            after = rc_kinetic(params, &state);
+            slack = 1e-12 * (1.0 + before);
+            if (after > before + slack) {
+                rc_fail_seed(seed, label);
+                fprintf(stderr, "run %d step %d energy %a -> %a\n", run, step, before, after);
+                rc_test_fails += 1;
+                return;
+            }
+        }
+    }
+}
+
+static void test_standstill_force_one(const rc_vehicle_params *params, uint64_t seed, const char *label)
+{
+    rc_vehicle_state slow = rc_zero_state();
+    rc_vehicle_state tiny = rc_zero_state();
+    rc_command command;
+    rc_vehicle_forces forces_slow;
+    rc_vehicle_forces forces_tiny;
+    double n_slow;
+    double n_tiny;
+    slow.vx = 0.1;
+    slow.steering_angle = 0.2;
+    tiny.vx = 1e-9;
+    tiny.steering_angle = 0.2;
+    command.target_steering_angle = 0.2;
+    command.target_acceleration = 0.0;
+    if (rc_vehicle_eval(params, &slow, &command, &forces_slow) != RC_OK ||
+        rc_vehicle_eval(params, &tiny, &command, &forces_tiny) != RC_OK) {
+        rc_fail_seed(seed, label);
+        rc_test_fails += 1;
+        return;
+    }
+    n_slow = hypot(forces_slow.front.fx, forces_slow.front.fy) +
+             hypot(forces_slow.rear.fx, forces_slow.rear.fy);
+    n_tiny = hypot(forces_tiny.front.fx, forces_tiny.front.fy) +
+             hypot(forces_tiny.rear.fx, forces_tiny.rear.fy);
+    if (!(n_slow > 0.1) || !(n_tiny < 1e-6) || !(n_tiny < 0.01 * n_slow)) {
+        rc_fail_seed(seed, label);
+        fprintf(stderr, "standstill force slow %a tiny %a front_fy %a\n", n_slow, n_tiny,
+                forces_tiny.front.fy);
+        rc_test_fails += 1;
+    }
+}
+
+static void test_low_speed_yaw_one(const rc_vehicle_params *params, double vx0)
+{
+    rc_vehicle_state state = rc_zero_state();
+    rc_command command;
+    double wheelbase = params->lf + params->lr;
+    double expected;
+    double err;
+    int step;
+    state.vx = vx0;
+    state.steering_angle = 0.2;
+    command.target_steering_angle = 0.2;
+    command.target_acceleration = 0.0;
+    for (step = 0; step < 4000; ++step) {
+        RC_CHECK_STATUS(rc_vehicle_step(params, &command, &state), RC_OK);
+    }
+    expected = state.vx * tan(0.2) / wheelbase;
+    err = fabs(state.yaw_rate - expected);
+    if (!(fabs(expected) > 1e-6) || err > 0.02 * fabs(expected)) {
+        fprintf(stderr, "low-speed yaw vx0=%a vx=%a yaw_rate=%a expected=%a\n", vx0, state.vx,
+                state.yaw_rate, expected);
+        rc_test_fails += 1;
+    }
+}
+
+static void test_review2_properties(void)
+{
+    int i;
+    for (i = 0; i < 3; ++i) {
+        rc_vehicle_params params;
+        rc_vehicle_params low;
+        RC_CHECK_STATUS(rc_presets[i](&params), RC_OK);
+        test_combined_grip_one(&params, (uint64_t)0xA11CE001ULL + (uint64_t)i, "combined-grip");
+        test_energy_one(&params, (uint64_t)0xA11CE101ULL + (uint64_t)i, "energy");
+        test_standstill_force_one(&params, (uint64_t)0xA11CE201ULL + (uint64_t)i, "standstill-force");
+        test_low_speed_yaw_one(&params, 0.5);
+        test_low_speed_yaw_one(&params, 0.25);
+        test_low_speed_yaw_one(&params, -0.5);
+        test_low_speed_yaw_one(&params, -0.25);
+        low = params;
+        low.mu = 0.2;
+        RC_CHECK_STATUS(rc_params_validate(&low), RC_OK);
+        test_combined_grip_one(&low, (uint64_t)0xA11CE301ULL + (uint64_t)i, "combined-grip-low");
+        test_energy_one(&low, (uint64_t)0xA11CE401ULL + (uint64_t)i, "energy-low");
+        test_standstill_force_one(&low, (uint64_t)0xA11CE501ULL + (uint64_t)i,
+                                  "standstill-force-low");
+    }
+}
+
+static void test_tall_car_drive(void)
+{
+    rc_vehicle_params params;
+    rc_vehicle_state state = rc_zero_state();
+    rc_command command;
+    rc_vehicle_forces forces;
+    double boundary;
+    RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
+    command.target_steering_angle = 0.0;
+    command.target_acceleration = 5.0;
+    boundary = (params.lf + params.lr) / params.mu;
+
+    params.h = 0.31;
+    RC_CHECK_STATUS(rc_params_validate(&params), RC_OK);
+    RC_CHECK(params.h < boundary);
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &forces), RC_OK);
+    printf("TALL h=0.31 ax=%g boundary=%g\n", forces.ax, boundary);
+    RC_CHECK(forces.ax > 4.9);
+    RC_CHECK(forces.ax < 5.1);
+
+    params.h = 0.32;
+    RC_CHECK_STATUS(rc_params_validate(&params), RC_OK);
+    RC_CHECK(params.h > boundary);
+    RC_CHECK_STATUS(rc_vehicle_eval(&params, &state, &command, &forces), RC_OK);
+    printf("TALL h=0.32 ax=%g\n", forces.ax);
+    RC_CHECK(forces.ax > 4.9);
+    RC_CHECK(forces.ax < 5.1);
+}
+
 static void test_nonfinite(void)
 {
     rc_vehicle_params params;
@@ -417,6 +636,8 @@ int main(void)
     test_force_continuity();
     test_accel_limits();
     test_stability();
+    test_review2_properties();
+    test_tall_car_drive();
     test_nonfinite();
     return rc_test_end();
 }
