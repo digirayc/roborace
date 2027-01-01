@@ -12,6 +12,18 @@ The full design, the first experiments, and the open questions are in the [proje
 
 Phase 0, nothing to run yet. No race software has been released.
 
+## Build and test
+
+The race core is a C11 library. Configure and run the tests with CMake and Ninja:
+
+```
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+`ctest` checks the self-test bits, the public API, the vehicle properties, the reference comparison and the committed per-preset trajectories. Rebuild with `-DCMAKE_BUILD_TYPE=Debug` to repeat the trajectory check at `-O0`.
+
 ## How to help
 
 - If you build cars, say what would make you enter and what would stop you.

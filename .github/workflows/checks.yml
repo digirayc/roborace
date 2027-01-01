@@ -28,6 +28,7 @@ jobs:
             --no-progress
             --exclude 'doi\.org/10\.1177/15554120241238262'
             --exclude 'bitcointalk\.org/index\.php\?topic=5496589'
+            --exclude-path third_party
             .
 
   dco:
