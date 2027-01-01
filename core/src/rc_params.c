@@ -45,11 +45,6 @@ double rc_abs(double x)
     return (x < 0.0) ? -x : x;
 }
 
-double rc_length_sq(double x, double y)
-{
-    return x * x + y * y;
-}
-
 static int rc_params_finite(const rc_vehicle_params *p)
 {
     return rc_isfinite(p->mu) && rc_isfinite(p->c_front) && rc_isfinite(p->c_rear) &&

@@ -13,7 +13,6 @@ int rc_command_finite(const rc_command *command);
 uint64_t rc_double_bits(double x);
 double rc_clamp(double x, double lo, double hi);
 double rc_abs(double x);
-double rc_length_sq(double x, double y);
 
 rc_status rc_params_validate_state(const rc_vehicle_params *params,
                                    const rc_vehicle_state *state);
