@@ -339,9 +339,28 @@ int main(void)
                     rc_race race;
                     rc_vehicle_state state;
                     rc_command command;
-                    double lat = (side > 0) ? ((pi == 0) ? 0.85 : 0.72) : ((pi == 0) ? -0.85 : -0.72);
+                    double lo = 0.4;
+                    double hi = 1.4;
+                    double best = 0.0;
+                    double lat;
                     double prev;
                     int step;
+                    int slide_hits = 0;
+                    int probe;
+                    for (probe = 0; probe < 30; ++probe) {
+                        double mid = 0.5 * (lo + hi);
+                        state = rc_place_on_track(&slide_track, 8, (double)side * mid,
+                                                  0.06 * (double)side);
+                        state.vx = (double)speed;
+                        if (rc_race_init(&race, &params, 1, &state, 1, &slide_track,
+                                         &slide_contact) == RC_OK) {
+                            best = mid;
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    lat = (double)side * (best - 0.001);
                     state = rc_place_on_track(&slide_track, 8, lat, 0.06 * (double)side);
                     state.vx = (double)speed;
                     RC_CHECK_STATUS(rc_race_init(&race, &params, 1, &state, 1, &slide_track,
@@ -351,9 +370,15 @@ int main(void)
                     command.target_acceleration = 0.0;
                     RC_CHECK_STATUS(rc_race_set_commands(&race, &command, 1), RC_OK);
                     prev = hypot(state.vx, state.vy);
-                    for (step = 0; step < 80; ++step) {
+                    for (step = 0; step < 250; ++step) {
+                        rc_body body;
+                        rc_manifold wall[8];
                         double now;
                         RC_CHECK_STATUS(rc_race_tick(&race), RC_OK);
+                        rc_body_build(&params, &race.state[0], &body);
+                        if (rc_detect_car_wall(&slide_track, &body, 1, wall, 8) > 0) {
+                            slide_hits += 1;
+                        }
                         now = hypot(race.state[0].vx, race.state[0].vy);
                         if (now < 0.75 * prev) {
                             fprintf(stderr, "slide %s side %d speed %d tick %d %g -> %g\n",
@@ -361,6 +386,11 @@ int main(void)
                             return 1;
                         }
                         prev = now;
+                    }
+                    if (slide_hits == 0) {
+                        fprintf(stderr, "slide %s side %d speed %d never touched a wall\n", paths[pi],
+                                side, speed);
+                        return 1;
                     }
                 }
             }

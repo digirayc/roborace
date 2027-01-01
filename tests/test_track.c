@@ -288,6 +288,13 @@ static void test_reader_errors(void)
         "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,\"a\"]],\"lines\":[0]}",
         "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,1]],\"lines\":[0.5]}",
         "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,1]],\"lines\":[0]} trailing",
+        "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,1]],\"lines\":[0],\"format\":\"race-track\"}",
+        "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,1]],\"lines\":[0],\"version\":1}",
+        "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,1]],\"lines\":[0],\"points\":[]}",
+        "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,1]],\"lines\":[0],\"lines\":[0]}",
+        "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,1]],\"other\":0}",
+        "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,1]]}",
+        "{\"format\":\"race-track\",\"version\":1,\"name\":\"x\",\"points\":[[0,0,1,1]],\"lines\":[0]} ",
     };
     int b;
 
@@ -310,6 +317,37 @@ static void test_reader_errors(void)
     RC_CHECK_STATUS(rc_track_json_read(orig, RC_TRACK_JSON_MAX + 1, name, sizeof(name), points,
                                       RC_TRACK_MAX_POINTS, &n, lines, RC_TRACK_MAX_LINES, &ln),
                     RC_ERR_RANGE);
+    RC_CHECK_STATUS(rc_track_json_read(orig, len, name, sizeof(name), points, 0, &n, lines,
+                                      RC_TRACK_MAX_LINES, &ln),
+                    RC_ERR_RANGE);
+    RC_CHECK_STATUS(rc_track_json_read(orig, len, name, 1, points, RC_TRACK_MAX_POINTS, &n, lines,
+                                      RC_TRACK_MAX_LINES, &ln),
+                    RC_ERR_RANGE);
+    RC_CHECK_STATUS(rc_track_json_read(orig, len, name, 2, points, RC_TRACK_MAX_POINTS, &n, lines,
+                                      RC_TRACK_MAX_LINES, &ln),
+                    RC_ERR_RANGE);
+    RC_CHECK_STATUS(rc_track_json_read(orig, len, name, sizeof(name), points, 8, &n, lines,
+                                      RC_TRACK_MAX_LINES, &ln),
+                    RC_ERR_COUNT);
+    RC_CHECK_STATUS(rc_track_json_read(orig, len, name, sizeof(name), points, RC_TRACK_MAX_POINTS, &n,
+                                      lines, 1, &ln),
+                    RC_ERR_COUNT);
+    RC_CHECK_STATUS(rc_track_json_read(orig, len, name, sizeof(name), points, RC_TRACK_MAX_POINTS, &n,
+                                      lines, 0, &ln),
+                    RC_ERR_RANGE);
+    {
+        const char *ints =
+            "{\"format\":\"race-track\",\"version\":1,\"name\":\"n\",\"points\":[[0,0,1,1],[1,0,1,1],[2,0,1,1],[2,1,1,1],[2,2,1,1],[1,2,1,1],[0,2,1,1],[0,1,1,1]],\"lines\":[0]}";
+        const char *big =
+            "{\"format\":\"race-track\",\"version\":1,\"name\":\"n\",\"points\":[[18446744073709551615,0,1,1]],\"lines\":[0]}";
+        RC_CHECK_STATUS(rc_track_json_read(ints, strlen(ints), name, sizeof(name), points,
+                                          RC_TRACK_MAX_POINTS, &n, lines, RC_TRACK_MAX_LINES, &ln),
+                        RC_OK);
+        RC_CHECK(points[0].x == 0.0 && points[1].x == 1.0);
+        RC_CHECK_STATUS(rc_track_json_read(big, strlen(big), name, sizeof(name), points,
+                                          RC_TRACK_MAX_POINTS, &n, lines, RC_TRACK_MAX_LINES, &ln),
+                        RC_OK);
+    }
 
     for (b = 0; b < (int)(sizeof(bad) / sizeof(bad[0])); ++b) {
         size_t bl = strlen(bad[b]);

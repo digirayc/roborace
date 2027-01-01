@@ -16,12 +16,12 @@ static rc_status rc_read_number(yyjson_val *val, double *out)
         *out = yyjson_get_real(val);
         return RC_OK;
     }
-    if (yyjson_is_int(val)) {
-        *out = (double)yyjson_get_sint(val);
-        return RC_OK;
-    }
     if (yyjson_is_uint(val)) {
         *out = (double)yyjson_get_uint(val);
+        return RC_OK;
+    }
+    if (yyjson_is_sint(val)) {
+        *out = (double)yyjson_get_sint(val);
         return RC_OK;
     }
     return RC_ERR_TRACK;
@@ -72,7 +72,7 @@ rc_status rc_track_json_read(const char *buf,
     }
 
     /* yyjson_read takes char*; without INSITU it does not write the buffer. */
-    doc = yyjson_read((char *)(void *)buf, len, YYJSON_READ_NOFLAG);
+    doc = yyjson_read((char *)(void *)buf, len, YYJSON_READ_STOP_WHEN_DONE);
     if (doc == NULL) {
         return RC_ERR_TRACK;
     }
@@ -83,7 +83,7 @@ rc_status rc_track_json_read(const char *buf,
     }
 
     root = yyjson_doc_get_root(doc);
-    if (!yyjson_is_obj(root) || yyjson_obj_size(root) != 5) {
+    if (!yyjson_is_obj(root)) {
         yyjson_doc_free(doc);
         return RC_ERR_TRACK;
     }
