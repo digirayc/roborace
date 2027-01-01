@@ -21,6 +21,9 @@ enum {
 
 #define RC_PHYSICS_DT 0.001
 #define RC_DRIVER_DT 0.020
+#define RC_SPEED_MAX 100.0
+#define RC_DRIVE_SPEED_LIMIT_MAX 50.0
+#define RC_CAR_SIZE_MIN 0.15
 
 typedef enum rc_status {
     RC_OK = 0,

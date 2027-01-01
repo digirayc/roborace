@@ -42,6 +42,18 @@ int main(void)
     bad.lf = 0.4;
     bad.lr = 0.4;
     RC_CHECK_STATUS(rc_params_validate(&bad), RC_ERR_PARAMS);
+    bad = params;
+    bad.v_max = RC_DRIVE_SPEED_LIMIT_MAX + 0.1;
+    RC_CHECK_STATUS(rc_params_validate(&bad), RC_ERR_PARAMS);
+    bad = params;
+    bad.v_min = -(RC_DRIVE_SPEED_LIMIT_MAX + 0.1);
+    RC_CHECK_STATUS(rc_params_validate(&bad), RC_ERR_PARAMS);
+    bad = params;
+    bad.width = RC_CAR_SIZE_MIN - 0.01;
+    RC_CHECK_STATUS(rc_params_validate(&bad), RC_ERR_PARAMS);
+    bad = params;
+    bad.length = RC_CAR_SIZE_MIN - 0.01;
+    RC_CHECK_STATUS(rc_params_validate(&bad), RC_ERR_PARAMS);
 
     command.target_steering_angle = 0.0;
     command.target_acceleration = 0.0;
@@ -69,8 +81,11 @@ int main(void)
     RC_CHECK(state.vx > before.vx);
 
     state = rc_zero_state();
-    state.vx = params.v_max + 1.0;
+    state.vx = RC_SPEED_MAX + 1.0;
     RC_CHECK_STATUS(rc_vehicle_step(&params, &command, &state), RC_ERR_STATE);
+    state = rc_zero_state();
+    state.vx = params.v_max + 1.0;
+    RC_CHECK_STATUS(rc_vehicle_step(&params, &command, &state), RC_OK);
     state = rc_zero_state();
     state.steering_angle = params.steering_angle_limit + 0.01;
     RC_CHECK_STATUS(rc_vehicle_step(&params, &command, &state), RC_ERR_STATE);

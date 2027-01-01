@@ -25,7 +25,7 @@ Body frame: `vx` along the car, `vy` to the left, `yaw_rate` counter-clockwise.
 | `yaw_inertia` | yaw inertia | kg·m² |
 | `a_max` | longitudinal acceleration cap | m/s² |
 | `v_switch` | speed where drive force begins to fall | m/s |
-| `v_min, v_max` | longitudinal speed limits | m/s |
+| `v_min, v_max` | drive speed limits | m/s |
 | `gravity` | gravitational acceleration | m/s² |
 
 Physics step: 1 ms. Driver step: 20 ms. A command is held for 20 physics steps. Time is the integer tick times 1 ms.
@@ -48,8 +48,9 @@ Longitudinal command `ax_cmd`:
 
 - The magnitude cap is `a_max`.
 - While driving, and only while driving, if `|vx| > v_switch` the magnitude cap falls to `a_max * v_switch / |vx|`. That power limit applies in reverse as well as forward. Braking never uses it.
-- If `vx <= v_min` and the command would drive further reverse, `ax_cmd = 0`.
-- If `vx >= v_max` and the command would drive further forward, `ax_cmd = 0`.
+- While the car drives forwards, `ax_cmd` is at most `(v_max - vx) / 0.001` and never below zero. In reverse the same rule uses `v_min`. The car reaches the drive limit in one physics step and does not overshoot it. Beyond the limit the drive gives nothing. Braking still works. `v_min` and `v_max` limit only the drive. They do not clamp `vx` after integration, and a state whose `vx` lies outside those limits is valid.
+
+A state is valid up to a speed `hypot(vx, vy)` of `RC_SPEED_MAX` (100 m/s). `rc_params_validate` requires `v_max` and `-v_min` of at most 50 m/s, and `width` and `length` of at least 0.15 m.
 
 Commands that are non-finite, or whose targets lie outside the steering-angle or `a_max` limits, are rejected.
 

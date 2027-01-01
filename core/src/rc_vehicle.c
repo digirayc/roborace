@@ -27,10 +27,6 @@ static double rc_limit_accel(const rc_vehicle_params *params,
 {
     double speed = rc_abs(state->vx);
 
-    if ((state->vx <= params->v_min && accel <= 0.0) ||
-        (state->vx >= params->v_max && accel >= 0.0)) {
-        return 0.0;
-    }
     if (accel < -params->a_max) {
         accel = -params->a_max;
     }
@@ -44,6 +40,24 @@ static double rc_limit_accel(const rc_vehicle_params *params,
         }
         if (accel < -drive_cap) {
             accel = -drive_cap;
+        }
+    }
+    if (state->vx >= 0.0 && accel > 0.0) {
+        double drive_cap = (params->v_max - state->vx) / RC_PHYSICS_DT;
+        if (drive_cap < 0.0) {
+            drive_cap = 0.0;
+        }
+        if (accel > drive_cap) {
+            accel = drive_cap;
+        }
+    }
+    if (state->vx <= 0.0 && accel < 0.0) {
+        double drive_cap = (params->v_min - state->vx) / RC_PHYSICS_DT;
+        if (drive_cap > 0.0) {
+            drive_cap = 0.0;
+        }
+        if (accel < drive_cap) {
+            accel = drive_cap;
         }
     }
     return accel;
@@ -338,12 +352,6 @@ rc_status rc_vehicle_step(const rc_vehicle_params *params,
 
     next.steering_angle =
         rc_clamp(next.steering_angle, -params->steering_angle_limit, params->steering_angle_limit);
-    if (next.vx > params->v_max) {
-        next.vx = params->v_max;
-    }
-    if (next.vx < params->v_min) {
-        next.vx = params->v_min;
-    }
 
     if (!rc_state_finite(&next)) {
         return RC_ERR_STATE;
