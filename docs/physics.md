@@ -119,4 +119,8 @@ All three sets pass the same parameter validator.
 - The model is planar. There is no pitch, roll, tyre relaxation length or unsprung mass.
 - Combined slip is a friction circle with longitudinal force applied first.
 - Reverse uses the same wheel-frame slip angles and the same `RC_SLIP_V_MIN` floor.
-- Contact, tracks and the race log are outside this document.
+- The race log is outside this document.
+
+## Body rectangle
+
+Contact uses a rectangle of `length` by `width`. Its centre is the midpoint between the axles, `(lf - lr) / 2` ahead of the centre of gravity. The state `x, y` stay at the centre of gravity.

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "harness.h"
 #include "race_core.h"
+#include "track_fixture.h"
 
 #include <math.h>
 #include <string.h>
@@ -24,6 +25,8 @@ int main(void)
     rc_vehicle_forces forces;
     rc_race race;
     rc_vehicle_state before;
+    static rc_track track;
+    rc_contact_params contact;
 
     RC_CHECK_STATUS(rc_preset_default(NULL), RC_ERR_NULL);
     RC_CHECK_STATUS(rc_preset_touring(NULL), RC_ERR_NULL);
@@ -95,17 +98,28 @@ int main(void)
 
     RC_CHECK_STATUS(rc_preset_default(&plist[0]), RC_OK);
     RC_CHECK_STATUS(rc_preset_touring(&plist[1]), RC_OK);
-    states[0] = rc_zero_state();
-    states[1] = rc_zero_state();
-    RC_CHECK_STATUS(rc_race_init(NULL, plist, 2, states, 2), RC_ERR_NULL);
-    RC_CHECK_STATUS(rc_race_init(&race, NULL, 2, states, 2), RC_ERR_NULL);
-    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, NULL, 2), RC_ERR_NULL);
-    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, states, 1), RC_ERR_COUNT);
-    RC_CHECK_STATUS(rc_race_init(&race, plist, 0, states, 0), RC_ERR_RANGE);
-    RC_CHECK_STATUS(rc_race_init(&race, plist, 9, states, 9), RC_ERR_RANGE);
-    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, states, 2), RC_OK);
+    RC_CHECK(rc_fixture_load_track("tracks/oval.json", &track));
+    RC_CHECK_STATUS(rc_contact_defaults(&contact), RC_OK);
+    states[0] = rc_fixture_pose(2.0, 0.0, 0.0);
+    states[1] = rc_fixture_pose(4.0, 0.0, 0.0);
+    RC_CHECK_STATUS(rc_race_init(NULL, plist, 2, states, 2, &track, &contact), RC_ERR_NULL);
+    RC_CHECK_STATUS(rc_race_init(&race, NULL, 2, states, 2, &track, &contact), RC_ERR_NULL);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, NULL, 2, &track, &contact), RC_ERR_NULL);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, states, 2, NULL, &contact), RC_ERR_NULL);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, states, 2, &track, NULL), RC_ERR_NULL);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, states, 1, &track, &contact), RC_ERR_COUNT);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 0, states, 0, &track, &contact), RC_ERR_RANGE);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 9, states, 9, &track, &contact), RC_ERR_RANGE);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, states, 2, &track, &contact), RC_OK);
     RC_CHECK(race.car_count == 2);
     RC_CHECK(race.tick == 0);
+    states[1] = rc_fixture_pose(2.2, 0.0, 0.0);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, states, 2, &track, &contact), RC_ERR_STATE);
+    states[1] = rc_fixture_pose(4.0, 0.0, 0.0);
+    states[0] = rc_fixture_pose(2.0, 1.2, 0.0);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, states, 2, &track, &contact), RC_ERR_STATE);
+    states[0] = rc_fixture_pose(2.0, 0.0, 0.0);
+    RC_CHECK_STATUS(rc_race_init(&race, plist, 2, states, 2, &track, &contact), RC_OK);
 
     commands[0].target_steering_angle = 0.1;
     commands[0].target_acceleration = 1.0;

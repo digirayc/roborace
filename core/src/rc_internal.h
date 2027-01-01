@@ -30,4 +30,58 @@ void rc_deriv(const rc_vehicle_params *params,
               rc_vehicle_state *deriv_out,
               rc_vehicle_forces *forces_out);
 
+typedef struct rc_body {
+    double cx;
+    double cy;
+    double yaw;
+    double fx;
+    double fy;
+    double lx;
+    double ly;
+    double half_l;
+    double half_w;
+    double corner_x[4];
+    double corner_y[4];
+} rc_body;
+
+typedef struct rc_manifold_point {
+    double x;
+    double y;
+    double depth;
+} rc_manifold_point;
+
+typedef struct rc_manifold {
+    int car_a;
+    int car_b;
+    int wall_side;
+    int wall_seg;
+    int count;
+    double nx;
+    double ny;
+    rc_manifold_point point[2];
+} rc_manifold;
+
+void rc_body_build(const rc_vehicle_params *params, const rc_vehicle_state *state, rc_body *body);
+int rc_detect_car_car(const rc_body *a, const rc_body *b, rc_manifold *out);
+int rc_detect_car_wall(const rc_track *track, const rc_body *body, int skip, rc_manifold *out,
+                       int cap);
+void rc_contact_to_world(rc_vehicle_state *state, double *wx, double *wy);
+void rc_contact_to_body(rc_vehicle_state *state, double wx, double wy);
+int rc_contact_solve_velocity(const rc_vehicle_params *params,
+                              rc_vehicle_state *states,
+                              int car_count,
+                              const rc_track *track,
+                              const rc_contact_params *contact,
+                              int *rounds_out);
+int rc_contact_solve_position(const rc_vehicle_params *params,
+                              rc_vehicle_state *states,
+                              int car_count,
+                              const rc_track *track,
+                              int *passes_out);
+rc_status rc_race_tick(rc_race *race);
+double rc_contact_max_depth(const rc_vehicle_params *params,
+                            const rc_vehicle_state *states,
+                            int car_count,
+                            const rc_track *track);
+
 #endif /* RC_INTERNAL_H */

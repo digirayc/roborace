@@ -7,3 +7,5 @@
 The drive uses the same form as the steering rate: while the car drives forwards the commanded acceleration is at most `(v_max - vx)` per physics step, and never below zero. Reverse uses `v_min`. Parameter validation also requires `v_max` and `-v_min` of at most 50 m/s, and `width` and `length` of at least 0.15 m.
 
 Trajectory bits change because the old clamp and the old hard cut of drive at the limit are gone.
+
+Tracks, car-to-car contact, car-to-wall contact and a simultaneous race tick are part of this version. `rc_race_init` takes a track and contact parameters.

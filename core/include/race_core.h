@@ -24,6 +24,14 @@ enum {
 #define RC_SPEED_MAX 100.0
 #define RC_DRIVE_SPEED_LIMIT_MAX 50.0
 #define RC_CAR_SIZE_MIN 0.15
+#define RC_CONTACT_SLOP 0.0005
+#define RC_CONTACT_DEPTH_MAX 0.010
+#define RC_RESTITUTION_SPEED 0.1
+#define RC_VEL_SOLVE_MAX 1024
+#define RC_POS_SOLVE_MAX 512
+#define RC_APPROACH_STOP 1.0e-6
+#define RC_APPROACH_TIE 1.0e-12
+#define RC_WALL_COSINE_MIN 0.5
 
 typedef enum rc_status {
     RC_OK = 0,
@@ -34,7 +42,8 @@ typedef enum rc_status {
     RC_ERR_SELFTEST = 5,
     RC_ERR_STATE = 6,
     RC_ERR_COUNT = 7,
-    RC_ERR_TRACK = 8
+    RC_ERR_TRACK = 8,
+    RC_ERR_BUFFER = 9
 } rc_status;
 
 enum {
@@ -132,9 +141,22 @@ typedef struct rc_track {
     double s[RC_TRACK_MAX_POINTS];
 } rc_track;
 
+typedef struct rc_contact_params {
+    double car_restitution;
+    double car_friction;
+    double wall_restitution;
+    double wall_friction;
+} rc_contact_params;
+
+/*
+ * A race reads the track and never writes it. The track must outlive the race
+ * and must not change while the race runs.
+ */
 typedef struct rc_race {
     int car_count;
     int tick;
+    const rc_track *track;
+    rc_contact_params contact;
     rc_vehicle_params params[RC_MAX_CARS];
     rc_vehicle_state state[RC_MAX_CARS];
     rc_command command[RC_MAX_CARS];
@@ -170,11 +192,20 @@ RC_API RC_NODISCARD rc_status rc_track_locate(const rc_track *track,
                                              double *distance_out,
                                              double *offset_out);
 
+RC_API RC_NODISCARD rc_status rc_contact_defaults(rc_contact_params *out);
+RC_API RC_NODISCARD rc_status rc_contact_validate(const rc_contact_params *params);
+
+/*
+ * Start a race. Rejects a pose that is off the track or that touches a wall
+ * or another car. On error the race is unchanged.
+ */
 RC_API RC_NODISCARD rc_status rc_race_init(rc_race *race,
                                           const rc_vehicle_params *params,
                                           int param_count,
                                           const rc_vehicle_state *states,
-                                          int state_count);
+                                          int state_count,
+                                          const rc_track *track,
+                                          const rc_contact_params *contact);
 
 RC_API RC_NODISCARD rc_status rc_race_set_commands(rc_race *race,
                                                   const rc_command *commands,

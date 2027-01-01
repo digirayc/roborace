@@ -12,7 +12,7 @@ The same inputs must produce bit-identical outputs on every supported machine.
 6. A separate CI build on GCC 13 and Clang 18, Linux x86_64 and Linux aarch64, compiles the library with `-ffp-contract=fast` and, on x86_64, `-mfma`. That build passes only if `rc_selftest()` and `rc_race_init()` both return `RC_ERR_SELFTEST`.
 7. The core is single-threaded. It reads no clock, environment, locale or file. It allocates no memory and has no mutable global state.
 8. This task uses no random generator. Tests that need random inputs keep their own seeded generator and print the seed on failure.
-9. Contact is not part of this revision. When contact is added, resolution order will be canonical: sorted by car index, then by wall segment index.
+9. Contact resolution is canonical. Each velocity round takes the contact with the highest approach speed. Approach speeds closer than `1e-12` m/s count as equal. A tie goes to car pairs before walls, then to the lower car numbers. All approaching contacts of the same pair, or of the same car with the walls, are treated together. Position correction walks car pairs in order of their numbers, then cars against walls.
 10. Non-finite or out-of-range commands are rejected with a status. The core never clamps NaN. A failed call leaves outputs unchanged.
 11. Any future hash is computed over explicitly serialised fields, never over raw structs.
 

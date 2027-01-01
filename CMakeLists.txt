@@ -35,6 +35,7 @@ set_target_properties(race_core PROPERTIES
     POSITION_INDEPENDENT_CODE ON)
 
 target_sources(race_core PRIVATE
+    core/src/rc_contact.c
     core/src/rc_params.c
     core/src/rc_race.c
     core/src/rc_selftest.c
@@ -90,6 +91,7 @@ target_compile_options(generate_tracks PRIVATE ${RC_FP_FLAGS} ${RC_WARN_FLAGS})
 target_link_libraries(generate_tracks PRIVATE race_core m)
 
 foreach(src
+    core/src/rc_contact.c
     core/src/rc_params.c
     core/src/rc_race.c
     core/src/rc_selftest.c
@@ -144,6 +146,28 @@ rc_add_c_test(test_trajectory tests/test_trajectory.c)
 rc_add_c_test(test_selftest tests/test_selftest.c)
 rc_add_c_test(test_track tests/test_track.c)
 rc_add_c_test(test_track_locale tests/test_track_locale.c)
+add_executable(test_contact tests/test_contact.c)
+target_include_directories(test_contact PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/cli
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_compile_options(test_contact PRIVATE ${RC_FP_FLAGS} ${RC_WARN_FLAGS})
+target_link_libraries(test_contact PRIVATE race_track_json m)
+if(RC_SANITIZE_ADDRESS)
+    target_compile_options(test_contact PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(test_contact PRIVATE -fsanitize=address,undefined)
+endif()
+if(RC_SANITIZE_MEMORY)
+    target_compile_options(test_contact PRIVATE -fsanitize=memory -fno-omit-frame-pointer -fsanitize-memory-track-origins)
+    target_link_options(test_contact PRIVATE -fsanitize=memory -fsanitize-memory-track-origins)
+endif()
+if(RC_COVERAGE)
+    target_compile_options(test_contact PRIVATE -fprofile-instr-generate -fcoverage-mapping)
+    target_link_options(test_contact PRIVATE -fprofile-instr-generate -fcoverage-mapping)
+endif()
+add_test(NAME test_contact COMMAND test_contact)
+set_tests_properties(test_contact PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 set_tests_properties(test_track_locale PROPERTIES SKIP_RETURN_CODE 77)
 
 add_test(NAME test_generate_tracks COMMAND generate_tracks

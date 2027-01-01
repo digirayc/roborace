@@ -1,0 +1,42 @@
+# Contact
+
+## Detection
+
+Each car is a rectangle of `length` by `width`. The rectangle centre is `(lf - lr) / 2` ahead of the centre of gravity.
+
+Car to car uses the separating axis theorem on the four face normals. The axis of least overlap gives the normal. The contact has one or two points, found by clipping the facing edge of one car against the face of the other.
+
+Car to wall has two kinds of contact.
+
+1. Car corner. The nearest point over all wall segments is found. If the corner is on the solid side of that point, it is a contact. The normal runs from the wall point to the corner, and the depth is the distance. If the nearest point is shared by two segments, the sum of their inward normals decides the side.
+2. Wall point inside the car. Only car faces whose outward normal is opposed to the inward wall normal by a cosine of at least 0.5 are considered. Of these, the face of least depth is taken. Only the deepest such point per car and wall side is kept.
+
+Distant wall segments are skipped with an axis-aligned box test. The result is the same as checking every segment.
+
+## Response
+
+Contact parameters belong to the race: restitution from 0 to 1 and Coulomb friction of 0 or more, separately for car to car and car to wall. The defaults are 0.2 and 0.3 for both. These are assumptions, not measurements.
+
+Velocities are solved in the world frame and written back with the final yaw. A car with no contact in a tick keeps the bits of `rc_vehicle_step` and is not converted.
+
+For one contact point with approach speed `un < 0` along the normal:
+
+1. The impulse that brings the relative velocity at the point to zero is found from the full 2×2 matrix, including the coupling between the normal and the tangent.
+2. If the normal part is not positive, or the tangential part exceeds friction times the normal part, the sliding solution is used: normal velocity zero, tangential part exactly at the friction limit, with the sign from step 1.
+3. The whole impulse is multiplied by `1 + restitution`. Below an approach speed of 0.1 m/s, restitution is 0.
+
+The impulse in steps 1 and 2 never does positive work. Energy is a quadratic function of the impulse scale, and a scale of up to 2 stays at or below the starting energy.
+
+Velocity rounds repeat until no contact approaches faster than `1e-6` m/s, at most 1024 times. Each round takes the contact with the highest approach speed. Approach speeds closer than `1e-12` m/s count as equal. A tie goes to car pairs before walls, then to the lower car numbers. All approaching contacts of the same pair, or of the same car with the walls, are treated together. The same order is stated in `docs/determinism.md`.
+
+After the velocities, overlap is removed. Cars move and turn along the contact normal in proportion to inverse mass and inverse inertia, leaving 0.5 mm or less. Contacts are detected again on every pass. The correction is shared equally between the points of one pair. Position passes change no world-frame velocity, so they cannot add kinetic energy. There are at most 512 passes.
+
+## Limits
+
+At the end of a tick no car is more than 10 mm inside a wall or another car.
+
+Tunnelling is impossible while no point of a car body moves faster than 50 m/s. The smallest car is 0.15 m, the solid is at least 0.2 m thick, a tick may leave 10 mm of overlap, and the step is 1 ms. In 1 ms a point at 50 m/s moves 50 mm. A body that starts at most 10 mm inside the near side of a wall or another car cannot reach the far side of a 0.15 m body or a 0.2 m solid in that step.
+
+## Known weaknesses
+
+In a pile of three or more cars, near-equal impacts can still make the result depend slightly on car numbers.
