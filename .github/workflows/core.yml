@@ -182,3 +182,34 @@ jobs:
           pct="$(llvm-cov-18 report build-cov/test_api -instr-profile=build-cov/core.profdata core/ | awk '/^TOTAL/ {gsub(/%/,"",$10); print $10}')"
           echo "core line coverage: ${pct}%"
           awk -v p="$pct" 'BEGIN { if (p+0 < 90) exit 1 }'
+
+  core-checks:
+    name: Core checks
+    if: always()
+    needs:
+      - trajectory
+      - fma-negative
+      - sanitizers
+      - static-analysis
+      - coverage
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every other core job to succeed
+        env:
+          TRAJECTORY: ${{ needs.trajectory.result }}
+          FMA_NEGATIVE: ${{ needs.fma-negative.result }}
+          SANITIZERS: ${{ needs.sanitizers.result }}
+          STATIC_ANALYSIS: ${{ needs.static-analysis.result }}
+          COVERAGE: ${{ needs.coverage.result }}
+        run: |
+          set -euo pipefail
+          fail=0
+          for result in "$TRAJECTORY" "$FMA_NEGATIVE" "$SANITIZERS" "$STATIC_ANALYSIS" "$COVERAGE"; do
+            echo "$result"
+            if [ "$result" != success ]; then
+              fail=1
+            fi
+          done
+          exit "$fail"
