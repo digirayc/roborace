@@ -37,8 +37,12 @@ int main()
     if (rc_race_set_commands(&race, &command, 1) != RC_OK) {
         return 1;
     }
-    if (rc_race_step(&race) != RC_OK) {
-        return 1;
+    {
+        static rc_event events[RC_MAX_EVENTS_PER_DRIVER_STEP];
+        int event_count = 0;
+        if (rc_race_step(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &event_count) != RC_OK) {
+            return 1;
+        }
     }
     return rc_core_version()[0] == '\0' ? 1 : 0;
 }

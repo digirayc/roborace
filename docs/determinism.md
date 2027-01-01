@@ -23,3 +23,7 @@ Our sources compile as C11 with `-std=c11 -Wpedantic` and the warning set requir
 ## Golden trajectories
 
 Each preset has one committed trajectory. The test starts from rest, applies full drive until speed exceeds `v_switch`, steers at the limit, brakes through zero, then reverses, and compares the seven final state fields as raw IEEE bits. CI repeats that check on GCC and Clang, Linux x86_64 and Linux aarch64, `-O0` and `-O3`.
+
+## Golden race
+
+One committed race runs 500 driver steps on `course.json` with default, touring, sprint and default. The test compares the seven final state fields of each car as raw IEEE bits, the total event count, and a 64-bit FNV-1a hash of every event. The hash writes each event field in this order, little-endian: `type`, `tick`, `fraction`, `car_a`, `car_b`, `wall_side`, `wall_seg`, `line`, `direction`, `impulse`, `x`, `y`. CI repeats that check in the same eight configurations as the trajectories.

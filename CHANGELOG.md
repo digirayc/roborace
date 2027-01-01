@@ -8,4 +8,4 @@ The drive uses the same form as the steering rate: while the car drives forwards
 
 Trajectory bits change because the old clamp and the old hard cut of drive at the limit are gone.
 
-Tracks, car-to-car contact, car-to-wall contact and a simultaneous race tick are part of this version. `rc_race_init` takes a track and contact parameters.
+Tracks, car-to-car contact, car-to-wall contact and a simultaneous race tick are part of this version. `rc_race_init` takes a track and contact parameters. A driver step writes contact and line-crossing events into a caller buffer of at least 4080 entries.

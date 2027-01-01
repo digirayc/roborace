@@ -86,6 +86,7 @@ rc_status rc_race_init(rc_race *race,
         race->state[i] = states[i];
         race->command[i].target_steering_angle = 0.0;
         race->command[i].target_acceleration = 0.0;
+        rc_front_middle(&race->params[i], &race->state[i], &race->front_x[i], &race->front_y[i]);
     }
     return RC_OK;
 }
@@ -117,54 +118,17 @@ rc_status rc_race_set_commands(rc_race *race, const rc_command *commands, int co
     return RC_OK;
 }
 
-rc_status rc_race_tick(rc_race *race)
-{
-    rc_vehicle_state staged[RC_MAX_CARS];
-    int car;
-    int rounds = 0;
-    int passes = 0;
-
-    if (race->tick < 0) {
-        return RC_ERR_STATE;
-    }
-    if (race->tick > 2147483646) {
-        return RC_ERR_RANGE;
-    }
-    for (car = 0; car < race->car_count; ++car) {
-        staged[car] = race->state[car];
-        {
-            rc_status st = rc_vehicle_step(&race->params[car], &race->command[car], &staged[car]);
-            if (st != RC_OK) {
-                return st;
-            }
-        }
-    }
-    rc_contact_solve_velocity(race->params, staged, race->car_count, race->track, &race->contact,
-                              &rounds);
-    rc_contact_solve_position(race->params, staged, race->car_count, race->track, &passes);
-    for (car = 0; car < race->car_count; ++car) {
-        if (!rc_state_finite(&staged[car])) {
-            return RC_ERR_STATE;
-        }
-        if (rc_hypot(staged[car].vx, staged[car].vy) > RC_SPEED_MAX) {
-            return RC_ERR_STATE;
-        }
-    }
-    for (car = 0; car < race->car_count; ++car) {
-        race->state[car] = staged[car];
-    }
-    race->tick += 1;
-    (void)rounds;
-    (void)passes;
-    return RC_OK;
-}
-
-rc_status rc_race_step(rc_race *race)
+rc_status rc_race_step(rc_race *race, rc_event *events, int event_cap, int *event_count)
 {
     rc_race staged;
+    rc_event local[RC_MAX_EVENTS_PER_DRIVER_STEP];
     int step;
+    int count = 0;
 
-    if (race == NULL) {
+    if (event_cap < RC_MAX_EVENTS_PER_DRIVER_STEP) {
+        return RC_ERR_BUFFER;
+    }
+    if (race == NULL || events == NULL || event_count == NULL) {
         return RC_ERR_NULL;
     }
     if (race->car_count < 1 || race->car_count > RC_MAX_CARS) {
@@ -182,11 +146,13 @@ rc_status rc_race_step(rc_race *race)
 
     staged = *race;
     for (step = 0; step < RC_PHYSICS_STEPS_PER_DRIVER; ++step) {
-        rc_status st = rc_race_tick(&staged);
+        rc_status st = rc_race_tick_events(&staged, local, RC_MAX_EVENTS_PER_DRIVER_STEP, &count);
         if (st != RC_OK) {
             return st;
         }
     }
     *race = staged;
+    memcpy(events, local, (size_t)count * sizeof(rc_event));
+    *event_count = count;
     return RC_OK;
 }

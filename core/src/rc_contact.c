@@ -846,12 +846,66 @@ static void rc_solve_point(const rc_vehicle_params *pa,
     *iy_out = ln * ny + lt * ty;
 }
 
+static void rc_log_impulse(rc_impulse_log *log,
+                           const rc_manifold *man,
+                           double px,
+                           double py,
+                           double ax,
+                           double ay)
+{
+    double jn;
+    int i;
+    int a;
+    int b;
+    if (log == NULL) {
+        return;
+    }
+    jn = rc_abs(ax * man->nx + ay * man->ny);
+    if (!(jn > 0.0) && ax == 0.0 && ay == 0.0) {
+        return;
+    }
+    if (man->car_b >= 0) {
+        a = man->car_a;
+        b = man->car_b;
+        log->pair_jn[a][b] += jn;
+        log->pair_ix[a][b] += ax;
+        log->pair_iy[a][b] += ay;
+        log->pair_wx[a][b] += jn * px;
+        log->pair_wy[a][b] += jn * py;
+        return;
+    }
+    for (i = 0; i < log->wall_count; ++i) {
+        if (log->wall_car[i] == man->car_a && log->wall_side[i] == man->wall_side &&
+            log->wall_seg[i] == man->wall_seg) {
+            log->wall_jn[i] += jn;
+            log->wall_ix[i] += -ax;
+            log->wall_iy[i] += -ay;
+            log->wall_wx[i] += jn * px;
+            log->wall_wy[i] += jn * py;
+            return;
+        }
+    }
+    if (log->wall_count < RC_MAX_WALL_EVENTS) {
+        i = log->wall_count;
+        log->wall_car[i] = man->car_a;
+        log->wall_side[i] = man->wall_side;
+        log->wall_seg[i] = man->wall_seg;
+        log->wall_jn[i] = jn;
+        log->wall_ix[i] = -ax;
+        log->wall_iy[i] = -ay;
+        log->wall_wx[i] = jn * px;
+        log->wall_wy[i] = jn * py;
+        log->wall_count += 1;
+    }
+}
+
 int rc_contact_solve_velocity(const rc_vehicle_params *params,
                               rc_vehicle_state *states,
                               int car_count,
                               const rc_track *track,
                               const rc_contact_params *contact,
-                              int *rounds_out)
+                              int *rounds_out,
+                              rc_impulse_log *log)
 {
     double wx[RC_MAX_CARS];
     double wy[RC_MAX_CARS];
@@ -861,6 +915,9 @@ int rc_contact_solve_velocity(const rc_vehicle_params *params,
     rc_manifold mans[RC_MAX_MANIFOLDS];
     int nm;
 
+    if (log != NULL) {
+        memset(log, 0, sizeof(*log));
+    }
     for (i = 0; i < car_count; ++i) {
         used[i] = 0;
         wx[i] = 0.0;
@@ -1005,6 +1062,7 @@ int rc_contact_solve_velocity(const rc_vehicle_params *params,
                                          &wx[mans[m].car_b], &wy[mans[m].car_b], mans[m].point[p].x,
                                          mans[m].point[p].y, ax, ay);
                     }
+                    rc_log_impulse(log, &mans[m], mans[m].point[p].x, mans[m].point[p].y, ax, ay);
                     ip += 1;
                 }
             }

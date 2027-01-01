@@ -37,6 +37,16 @@ At the end of a tick no car is more than 10 mm inside a wall or another car.
 
 Tunnelling is impossible while no point of a car body moves faster than 50 m/s. The smallest car is 0.15 m, the solid is at least 0.2 m thick, a tick may leave 10 mm of overlap, and the step is 1 ms. In 1 ms a point at 50 m/s moves 50 mm. A body that starts at most 10 mm inside the near side of a wall or another car cannot reach the far side of a 0.15 m body or a 0.2 m solid in that step.
 
+## Events
+
+A driver step writes events into a caller buffer. The capacity must be at least `RC_MAX_EVENTS_PER_DRIVER_STEP` (4080). That bound is 20 ticks times 28 car pairs, 8 cars times 6 wall contacts, and 8 cars times 16 lines. A smaller buffer returns `RC_ERR_BUFFER` before the race changes.
+
+`CarContact` names both cars, lower number first, the size of the total impulse, and the contact point. `WallContact` names the car, the wall side (0 left, 1 right), the segment, the impulse size and the point. Contact fraction is 1. A contact event is written only when the impulse is above zero. The point is the mean of the contact points, weighted by normal impulse.
+
+`LineCrossed` uses the front middle of the car body, from the end of one tick to the end of the next. Exactly on the line counts as past it. The fraction comes from linear interpolation. The crossing must lie between the walls, with 10 mm allowed at each end. Direction is +1 along the track and -1 against it.
+
+Events in a step are ordered by tick, then type (`CarContact`, `WallContact`, `LineCrossed`), then car numbers, side and segment, or line. Unused fields are zero.
+
 ## Known weaknesses
 
 In a pile of three or more cars, near-equal impacts can still make the result depend slightly on car numbers.

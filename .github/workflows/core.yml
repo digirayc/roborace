@@ -31,11 +31,13 @@ jobs:
         run: |
           set -eux
           sudo apt-get update
-          sudo apt-get install -y gcc-13 g++-13 clang-18 ninja-build cmake binutils
+          sudo apt-get install -y gcc-13 g++-13 clang-18 ninja-build cmake binutils locales
           gcc-13 --version
           clang-18 --version
           gcc-13 --version | grep -F "13."
           clang-18 --version | grep -F "18."
+          sudo locale-gen de_DE.UTF-8
+          locale -a | grep -Eiq '^de_DE\.utf-?8$'
 
       - name: Build and check committed trajectory bits
         run: |
@@ -49,6 +51,7 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
           ./build/test_trajectory
+          ./build/test_race_bits
           ./build/test_selftest
           sh tools/ci/check_nm.sh build/librace_core.a
           sh tools/ci/check_fma.sh build/librace_core.a
@@ -104,7 +107,9 @@ jobs:
         run: |
           set -eux
           sudo apt-get update
-          sudo apt-get install -y gcc-13 clang-18 ninja-build cmake
+          sudo apt-get install -y gcc-13 clang-18 ninja-build cmake locales
+          sudo locale-gen de_DE.UTF-8
+          locale -a | grep -Eiq '^de_DE\.utf-?8$'
 
       - name: AddressSanitizer and UndefinedBehaviorSanitizer
         run: |
@@ -145,17 +150,20 @@ jobs:
           set -eux
           export CC=clang-18
           cmake -S . -B build-tidy -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          srcs=(core/src/*.c cli/*.c)
           clang-tidy-18 -p build-tidy --warnings-as-errors='*' \
-            core/src/rc_params.c core/src/rc_race.c core/src/rc_selftest.c core/src/rc_vehicle.c \
+            "${srcs[@]}" \
             --checks='-*,bugprone-*,cert-*,clang-analyzer-*'
 
       - name: gcc -fanalyzer
         run: |
           set -eux
-          for src in core/src/rc_params.c core/src/rc_race.c core/src/rc_selftest.c core/src/rc_vehicle.c; do
+          for src in core/src/*.c cli/*.c; do
             gcc-13 -std=c11 -Wpedantic -fanalyzer \
-              -I core/include -I core/src -I third_party/openlibm/include -I third_party/openlibm/src \
+              -I core/include -I core/src -I cli -I third_party/openlibm/include -I third_party/openlibm/src \
+              -I third_party/yyjson/src \
               -ffp-contract=off -fno-fast-math \
+              -DYYJSON_DISABLE_WRITER -DYYJSON_DISABLE_NON_STANDARD \
               -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion \
               -Wstrict-prototypes -Wmissing-prototypes -Wvla -Werror \
               -c "$src" -o /tmp/analyzer.o
@@ -175,22 +183,30 @@ jobs:
         run: |
           set -eux
           sudo apt-get update
-          sudo apt-get install -y clang-18 llvm-18 ninja-build cmake
+          sudo apt-get install -y clang-18 llvm-18 ninja-build cmake locales
+          sudo locale-gen de_DE.UTF-8
+          locale -a | grep -Eiq '^de_DE\.utf-?8$'
 
-      - name: llvm-cov core line coverage
+      - name: llvm-cov core and cli line coverage
         run: |
           set -eux
           export CC=clang-18 CXX=clang++-18
           cmake -S . -B build-cov -G Ninja -DCMAKE_BUILD_TYPE=Debug -DRC_COVERAGE=ON
           cmake --build build-cov
-          for t in test_api test_property test_reference test_trajectory test_selftest test_cpp_header; do
+          for t in test_api test_property test_reference test_trajectory test_selftest \
+                   test_track test_track_locale test_contact test_events test_race_bits \
+                   test_cpp_header; do
             LLVM_PROFILE_FILE="${{ github.workspace }}/build-cov/${t}.profraw" "./build-cov/${t}"
           done
           llvm-profdata-18 merge -sparse build-cov/*.profraw -o build-cov/core.profdata
           llvm-cov-18 report build-cov/test_api -instr-profile=build-cov/core.profdata core/
-          pct="$(llvm-cov-18 report build-cov/test_api -instr-profile=build-cov/core.profdata core/ | awk '/^TOTAL/ {gsub(/%/,"",$10); print $10}')"
-          echo "core line coverage: ${pct}%"
-          awk -v p="$pct" 'BEGIN { if (p+0 < 90) exit 1 }'
+          core_pct="$(llvm-cov-18 report build-cov/test_api -instr-profile=build-cov/core.profdata core/ | awk '/^TOTAL/ {gsub(/%/,"",$10); print $10}')"
+          echo "core line coverage: ${core_pct}%"
+          awk -v p="$core_pct" 'BEGIN { if (p+0 < 90) exit 1 }'
+          llvm-cov-18 report build-cov/test_track -instr-profile=build-cov/core.profdata cli/
+          cli_pct="$(llvm-cov-18 report build-cov/test_track -instr-profile=build-cov/core.profdata cli/ | awk '/^TOTAL/ {gsub(/%/,"",$10); print $10}')"
+          echo "cli line coverage: ${cli_pct}%"
+          awk -v p="$cli_pct" 'BEGIN { if (p+0 < 90) exit 1 }'
 
   core-checks:
     name: Core checks

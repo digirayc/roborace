@@ -16,7 +16,8 @@ extern "C" {
 
 enum {
     RC_MAX_CARS = 8,
-    RC_PHYSICS_STEPS_PER_DRIVER = 20
+    RC_PHYSICS_STEPS_PER_DRIVER = 20,
+    RC_MAX_EVENTS_PER_DRIVER_STEP = 4080
 };
 
 #define RC_PHYSICS_DT 0.001
@@ -148,6 +149,32 @@ typedef struct rc_contact_params {
     double wall_friction;
 } rc_contact_params;
 
+typedef enum rc_event_type {
+    RC_EVENT_CAR_CONTACT = 1,
+    RC_EVENT_WALL_CONTACT = 2,
+    RC_EVENT_LINE_CROSSED = 3
+} rc_event_type;
+
+/*
+ * Flat event. Fields that a type does not use are zero.
+ * Contact fraction is 1. Line fraction is in [0, 1].
+ * Time is (tick + fraction) * RC_PHYSICS_DT.
+ */
+typedef struct rc_event {
+    int type;
+    int tick;
+    double fraction;
+    int car_a;
+    int car_b;
+    int wall_side;
+    int wall_seg;
+    int line;
+    int direction;
+    double impulse;
+    double x;
+    double y;
+} rc_event;
+
 /*
  * A race reads the track and never writes it. The track must outlive the race
  * and must not change while the race runs.
@@ -160,6 +187,8 @@ typedef struct rc_race {
     rc_vehicle_params params[RC_MAX_CARS];
     rc_vehicle_state state[RC_MAX_CARS];
     rc_command command[RC_MAX_CARS];
+    double front_x[RC_MAX_CARS];
+    double front_y[RC_MAX_CARS];
 } rc_race;
 
 RC_API RC_NODISCARD rc_status rc_selftest(void);
@@ -211,7 +240,16 @@ RC_API RC_NODISCARD rc_status rc_race_set_commands(rc_race *race,
                                                   const rc_command *commands,
                                                   int command_count);
 
-RC_API RC_NODISCARD rc_status rc_race_step(rc_race *race);
+/*
+ * Advance 20 physics ticks. event_cap must be at least
+ * RC_MAX_EVENTS_PER_DRIVER_STEP. On error the race, the event buffer and
+ * *event_count are unchanged. The scratch race copy used inside the call is
+ * not visible to the caller.
+ */
+RC_API RC_NODISCARD rc_status rc_race_step(rc_race *race,
+                                          rc_event *events,
+                                          int event_cap,
+                                          int *event_count);
 
 #ifdef __cplusplus
 }

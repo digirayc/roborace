@@ -156,7 +156,7 @@ int main(void)
         contact.car_friction = (hits % 19 == 0) ? 1.5 : 0.3;
         rc_momentum(params, states, 2, &px0, &py0, &lz0);
         e0 = rc_energy(params, states, 2);
-        rc_contact_solve_velocity(params, states, 2, NULL, &contact, &rounds);
+        rc_contact_solve_velocity(params, states, 2, NULL, &contact, &rounds, NULL);
         rc_momentum(params, states, 2, &px1, &py1, &lz1);
         e1 = rc_energy(params, states, 2);
         if (!rc_rel_ok(px0, px1, 1e-12) || !rc_rel_ok(py0, py1, 1e-12) || !rc_rel_ok(lz0, lz1, 1e-12) ||
@@ -276,8 +276,8 @@ int main(void)
             rc_vehicle_params swapped[2];
             swapped[0] = params[1];
             swapped[1] = params[0];
-            rc_contact_solve_velocity(params, a, 2, NULL, &contact, NULL);
-            rc_contact_solve_velocity(swapped, b, 2, NULL, &contact, NULL);
+            rc_contact_solve_velocity(params, a, 2, NULL, &contact, NULL, NULL);
+            rc_contact_solve_velocity(swapped, b, 2, NULL, &contact, NULL, NULL);
         }
         if (fabs(a[0].vx - b[1].vx) > 1e-5 || fabs(a[0].vy - b[1].vy) > 1e-5 ||
             fabs(a[1].vx - b[0].vx) > 1e-5 || fabs(a[1].vy - b[0].vy) > 1e-5) {
@@ -533,7 +533,8 @@ int main(void)
                         RC_CHECK_STATUS(rc_vehicle_step(&params[i], &commands[i], &staged[i]), RC_OK);
                     }
                     e0 = rc_energy(params, staged, n);
-                    rc_contact_solve_velocity(params, staged, n, &race_track, &race_contact, &rounds);
+                    rc_contact_solve_velocity(params, staged, n, &race_track, &race_contact, &rounds,
+                                              NULL);
                     rc_contact_solve_position(params, staged, n, &race_track, &passes);
                     e1 = rc_energy(params, staged, n);
                     if (e1 > e0 + 1e-12 * (1.0 + e0)) {
@@ -613,7 +614,7 @@ int main(void)
                 RC_CHECK_STATUS(rc_vehicle_step(&params[i], &commands[i], &before[i]), RC_OK);
             }
             e0 = rc_energy(params, before, 8);
-            rc_contact_solve_velocity(params, before, 8, &track, &pile, &rounds);
+            rc_contact_solve_velocity(params, before, 8, &track, &pile, &rounds, NULL);
             rc_contact_solve_position(params, before, 8, &track, &passes);
             e1 = rc_energy(params, before, 8);
             if (e1 > e0 + 1e-12 * (1.0 + e0)) {

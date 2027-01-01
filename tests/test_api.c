@@ -133,19 +133,30 @@ int main(void)
     RC_CHECK(race.command[0].target_acceleration == 0.0);
     commands[0].target_acceleration = 1.0;
     RC_CHECK_STATUS(rc_race_set_commands(&race, commands, 2), RC_OK);
-    RC_CHECK_STATUS(rc_race_step(NULL), RC_ERR_NULL);
-    RC_CHECK_STATUS(rc_race_step(&race), RC_OK);
-    RC_CHECK(race.tick == RC_PHYSICS_STEPS_PER_DRIVER);
-    RC_CHECK(race.state[0].vx > 0.0);
-    RC_CHECK(race.state[1].vx > 0.0);
+    {
+        static rc_event events[RC_MAX_EVENTS_PER_DRIVER_STEP];
+        int event_count = 0;
+        RC_CHECK_STATUS(rc_race_step(NULL, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &event_count),
+                        RC_ERR_NULL);
+        RC_CHECK_STATUS(rc_race_step(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP - 1, &event_count),
+                        RC_ERR_BUFFER);
+        RC_CHECK_STATUS(rc_race_step(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &event_count),
+                        RC_OK);
+        RC_CHECK(race.tick == RC_PHYSICS_STEPS_PER_DRIVER);
+        RC_CHECK(race.state[0].vx > 0.0);
+        RC_CHECK(race.state[1].vx > 0.0);
 
-    race.car_count = 0;
-    RC_CHECK_STATUS(rc_race_step(&race), RC_ERR_RANGE);
-    race.car_count = 2;
-    race.tick = -1;
-    RC_CHECK_STATUS(rc_race_step(&race), RC_ERR_STATE);
-    race.tick = 2147483647 - RC_PHYSICS_STEPS_PER_DRIVER + 1;
-    RC_CHECK_STATUS(rc_race_step(&race), RC_ERR_RANGE);
+        race.car_count = 0;
+        RC_CHECK_STATUS(rc_race_step(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &event_count),
+                        RC_ERR_RANGE);
+        race.car_count = 2;
+        race.tick = -1;
+        RC_CHECK_STATUS(rc_race_step(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &event_count),
+                        RC_ERR_STATE);
+        race.tick = 2147483647 - RC_PHYSICS_STEPS_PER_DRIVER + 1;
+        RC_CHECK_STATUS(rc_race_step(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &event_count),
+                        RC_ERR_RANGE);
+    }
 
     RC_CHECK_STATUS(rc_preset_touring(&params), RC_OK);
     RC_CHECK_STATUS(rc_params_validate(&params), RC_OK);

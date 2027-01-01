@@ -67,12 +67,37 @@ int rc_detect_car_wall(const rc_track *track, const rc_body *body, int skip, rc_
                        int cap);
 void rc_contact_to_world(rc_vehicle_state *state, double *wx, double *wy);
 void rc_contact_to_body(rc_vehicle_state *state, double wx, double wy);
+enum { RC_MAX_WALL_EVENTS = 48 };
+
+typedef struct rc_impulse_log {
+    double pair_jn[RC_MAX_CARS][RC_MAX_CARS];
+    double pair_ix[RC_MAX_CARS][RC_MAX_CARS];
+    double pair_iy[RC_MAX_CARS][RC_MAX_CARS];
+    double pair_wx[RC_MAX_CARS][RC_MAX_CARS];
+    double pair_wy[RC_MAX_CARS][RC_MAX_CARS];
+    int wall_count;
+    int wall_car[RC_MAX_WALL_EVENTS];
+    int wall_side[RC_MAX_WALL_EVENTS];
+    int wall_seg[RC_MAX_WALL_EVENTS];
+    double wall_jn[RC_MAX_WALL_EVENTS];
+    double wall_ix[RC_MAX_WALL_EVENTS];
+    double wall_iy[RC_MAX_WALL_EVENTS];
+    double wall_wx[RC_MAX_WALL_EVENTS];
+    double wall_wy[RC_MAX_WALL_EVENTS];
+} rc_impulse_log;
+
 int rc_contact_solve_velocity(const rc_vehicle_params *params,
                               rc_vehicle_state *states,
                               int car_count,
                               const rc_track *track,
                               const rc_contact_params *contact,
-                              int *rounds_out);
+                              int *rounds_out,
+                              rc_impulse_log *log);
+void rc_front_middle(const rc_vehicle_params *params,
+                     const rc_vehicle_state *state,
+                     double *x,
+                     double *y);
+rc_status rc_race_tick_events(rc_race *race, rc_event *events, int event_cap, int *event_count);
 int rc_contact_solve_position(const rc_vehicle_params *params,
                               rc_vehicle_state *states,
                               int car_count,
