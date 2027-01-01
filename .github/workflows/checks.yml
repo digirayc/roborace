@@ -3,12 +3,17 @@ name: Checks
 on:
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   markdown-links:
     name: Markdown links
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
