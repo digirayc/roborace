@@ -20,12 +20,14 @@ jobs:
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           # WHITEPAPER.md is the source of truth and must not be edited here.
-          # The Saltybet DOI redirects to journals.sagepub.com, which answers
-          # automated checkers with HTTP 403 even though the paper is published.
+          # Two of its links answer automated checkers with HTTP 403 even though
+          # the pages are published: the Saltybet DOI, and the Bitcointalk post
+          # when requested from GitHub Actions.
           args: >-
             --verbose
             --no-progress
             --exclude 'doi\.org/10\.1177/15554120241238262'
+            --exclude 'bitcointalk\.org/index\.php\?topic=5496589'
             .
 
   dco:
