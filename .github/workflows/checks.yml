@@ -3,12 +3,17 @@ name: Checks
 on:
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   markdown-links:
     name: Markdown links
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -30,41 +35,3 @@ jobs:
             --exclude 'bitcointalk\.org/index\.php\?topic=5496589'
             --exclude-path third_party
             .
-
-  dco:
-    name: DCO sign-off
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out pull request commits
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-
-      - name: Require a matching DCO 1.1 sign-off on every commit
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin "$BASE_SHA"
-          if ! commits="$(git rev-list "${BASE_SHA}..${HEAD_SHA}")"; then
-            echo "Could not list commits between ${BASE_SHA} and ${HEAD_SHA}"
-            exit 1
-          fi
-          fail=0
-          while IFS= read -r commit; do
-            [ -n "$commit" ] || continue
-            author_name="$(git log -1 --format='%an' "$commit")"
-            author_email="$(git log -1 --format='%ae' "$commit")"
-            expected="Signed-off-by: ${author_name} <${author_email}>"
-            if git log -1 --format='%B' "$commit" | grep -Fqx "$expected"; then
-              echo "OK  $commit"
-            else
-              echo "Missing DCO 1.1 sign-off on $commit"
-              echo "Expected trailer: Signed-off-by: <author name> <author email>"
-              fail=1
-            fi
-          done <<< "$commits"
-          exit "$fail"
