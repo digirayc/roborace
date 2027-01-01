@@ -84,16 +84,16 @@ static double rc_overlap_on_axis(const rc_body *a, const rc_body *b, double ax, 
 }
 
 static int rc_clip_edge(double x0, /* NOLINT(bugprone-easily-swappable-parameters) */
-                        double y0,
-                        double x1,
-                        double y1,
-                        double px,
-                        double py,
-                        double nx,
-                        double ny,
+                        double y0, /* NOLINT(bugprone-easily-swappable-parameters) */
+                        double x1, /* NOLINT(bugprone-easily-swappable-parameters) */
+                        double y1, /* NOLINT(bugprone-easily-swappable-parameters) */
+                        double px, /* NOLINT(bugprone-easily-swappable-parameters) */
+                        double py, /* NOLINT(bugprone-easily-swappable-parameters) */
+                        double nx, /* NOLINT(bugprone-easily-swappable-parameters) */
+                        double ny, /* NOLINT(bugprone-easily-swappable-parameters) */
                         double *ox0, /* NOLINT(bugprone-easily-swappable-parameters) */
-                        double *oy0,
-                        double *ox1,
+                        double *oy0, /* NOLINT(bugprone-easily-swappable-parameters) */
+                        double *ox1, /* NOLINT(bugprone-easily-swappable-parameters) */
                         double *oy1)
 {
     double d0 = rc_dot(x0 - px, y0 - py, nx, ny);
@@ -336,13 +336,13 @@ static int rc_detect_car_car_ordered(const rc_body *a, const rc_body *b, rc_mani
 }
 
 static void rc_nearest_on_seg(double px, /* NOLINT(bugprone-easily-swappable-parameters) */
-                              double py,
+                              double py, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double ax, /* NOLINT(bugprone-easily-swappable-parameters) */
-                              double ay,
-                              double bx,
-                              double by,
+                              double ay, /* NOLINT(bugprone-easily-swappable-parameters) */
+                              double bx, /* NOLINT(bugprone-easily-swappable-parameters) */
+                              double by, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double *qx, /* NOLINT(bugprone-easily-swappable-parameters) */
-                              double *qy,
+                              double *qy, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double *dist2)
 {
     double abx = bx - ax;
@@ -370,11 +370,11 @@ static void rc_nearest_on_seg(double px, /* NOLINT(bugprone-easily-swappable-par
 }
 
 static int rc_aabb_farther(double px, /* NOLINT(bugprone-easily-swappable-parameters) */
-                           double py,
+                           double py, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double minx, /* NOLINT(bugprone-easily-swappable-parameters) */
-                           double miny,
+                           double miny, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double maxx, /* NOLINT(bugprone-easily-swappable-parameters) */
-                           double maxy,
+                           double maxy, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double best2)
 {
     double dx = 0.0;
@@ -426,8 +426,8 @@ static int rc_corner_solid(const rc_track *track,
                            int side,
                            int seg,
                            double px, /* NOLINT(bugprone-easily-swappable-parameters) */
-                           double py,
-                           double qx,
+                           double py, /* NOLINT(bugprone-easily-swappable-parameters) */
+                           double qx, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double qy)
 {
     double ax;
@@ -684,9 +684,9 @@ void rc_contact_to_body(rc_vehicle_state *state, double wx, double wy)
 
 static void rc_point_velocity(const rc_vehicle_state *state,
                               double wx, /* NOLINT(bugprone-easily-swappable-parameters) */
-                              double wy,
-                              double px,
-                              double py,
+                              double wy, /* NOLINT(bugprone-easily-swappable-parameters) */
+                              double px, /* NOLINT(bugprone-easily-swappable-parameters) */
+                              double py, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double *vx,
                               double *vy)
 {
@@ -701,8 +701,8 @@ static void rc_apply_impulse(const rc_vehicle_params *params,
                              double *wx,
                              double *wy,
                              double px, /* NOLINT(bugprone-easily-swappable-parameters) */
-                             double py,
-                             double ix,
+                             double py, /* NOLINT(bugprone-easily-swappable-parameters) */
+                             double ix, /* NOLINT(bugprone-easily-swappable-parameters) */
                              double iy)
 {
     double rx = px - state->x;
@@ -765,9 +765,9 @@ static void rc_solve_point(const rc_vehicle_params *pa,
                            double px, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double py, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double nx, /* NOLINT(bugprone-easily-swappable-parameters) */
-                           double ny,
+                           double ny, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double restitution, /* NOLINT(bugprone-easily-swappable-parameters) */
-                           double friction,
+                           double friction, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double *ix_out, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double *iy_out)
 {
@@ -854,8 +854,8 @@ static void rc_solve_point(const rc_vehicle_params *pa,
 static void rc_log_impulse(rc_impulse_log *log,
                            const rc_manifold *man,
                            double px, /* NOLINT(bugprone-easily-swappable-parameters) */
-                           double py,
-                           double ax,
+                           double py, /* NOLINT(bugprone-easily-swappable-parameters) */
+                           double ax, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double ay)
 {
     double jn;
@@ -1088,9 +1088,9 @@ static void rc_apply_position(const rc_vehicle_params *pa,
                               rc_vehicle_state *sb,
                               int has_b, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double px, /* NOLINT(bugprone-easily-swappable-parameters) */
-                              double py,
+                              double py, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double nx, /* NOLINT(bugprone-easily-swappable-parameters) */
-                              double ny,
+                              double ny, /* NOLINT(bugprone-easily-swappable-parameters) */
                               double corr)
 {
     double rax = px - sa->x;

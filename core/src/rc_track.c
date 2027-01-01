@@ -133,8 +133,8 @@ static void rc_wall_ends(const rc_track_geom *a,
                          const rc_track_geom *b,
                          int side,
                          double *ax, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double *ay,
-                         double *bx,
+                         double *ay, /* NOLINT(bugprone-easily-swappable-parameters) */
+                         double *bx, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double *by)
 {
     if (side == 0) {

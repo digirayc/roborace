@@ -115,12 +115,12 @@ static int rc_emit_contacts(const rc_impulse_log *log,
 static int rc_line_cross(const rc_track *track,
                          int line_index, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double x0, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double y0,
+                         double y0, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double x1, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double y1,
+                         double y1, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double *fraction_out,
                          double *x_out, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double *y_out,
+                         double *y_out, /* NOLINT(bugprone-easily-swappable-parameters) */
                          int *direction_out)
 {
     int point = track->line[line_index];
