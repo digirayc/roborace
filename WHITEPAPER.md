@@ -89,13 +89,6 @@ This is a model, not a measurement of real cars. It tells us what to build and t
 
 *One decision of the brain, repeated every 20 milliseconds*
 
-The car it is in · size, weight, power, tyres left\
-What it remembers · the last seconds, its past races\
-What it sees now · track and rivals, slightly late\
-The brain · the same in every car\
-The decision · where to steer · how hard to speed up or brake\
-the car moves, and the brain looks again: 50 times a second
-
 The brain is a neural network. You can picture it as a long chain of very simple sums, whose numbers have been tuned by practice. It is not a book of rules. Nobody writes “brake 30 metres before the corner” or “overtake on the inside”. It is not a chatbot either: it does one thing, and it does it quickly.
 
 This chapter describes the design we are building towards. The next ones explain how it is trained and how much of it we have tested.
@@ -169,15 +162,6 @@ Four ideas shape that practice.
 
 *How the driver is trained*
 
-Simulated races · a different car every time\
-The driver: this becomes the brain · learns to cope with what it can see\
-The coach: used only in training · judges how good each situation is\
-steering and speed\
-a limited, late, noisy view\
-everything, exactly\
-praise or criticism\
-On race day the coach stays at home. The driver has to manage with its own eyes and memory.
-
 **Every lesson is in a different car.** Grip, steering, power and balance change from one practice run to the next, and nobody tells the driver what has changed. It cannot learn one car by heart. It has to learn how to get to know a car.
 
 **The goal is to win, not to look tidy.** In a [2025 study with real drones](https://arxiv.org/abs/2512.11781), the pilots were rewarded only for winning. They learned to overtake and to block without being told how. They also flew better than pilots trained to follow an ideal line.
@@ -203,9 +187,6 @@ We trained small drivers to steer cars they had never met around tracks they had
 ![Dot chart. Average share of drives finished without leaving the track, tested with a camera-like view: 42% trained with a perfect view and memory, 47% trained with a camera-like view without memory, 47% trained with a perfect view without memory, 73% trained with a camera-like view and memory.](docs/whitepaper/view-and-memory.png)
 
 *Our own experiment, January 2027. Each dot is one training run, tested on 2,000 new pairs of car and track for 10 seconds each. The line marks the average*
-
-Drives finished without leaving the track, all tested with the camera-like view\
-average
 
 Two lessons follow. First, a driver spoiled by a perfect view in training struggles when the view gets worse. Second, memory helps, but only if the driver has learned to use it under real conditions. When we wiped the working memory at every step, nearly every drive ended off the track.
 
@@ -318,13 +299,6 @@ The track decides, not a vote. Anyone can propose an upgrade, and everyone’s u
 ![Diagram. The path of an upgrade: idea, locked in, exam, rebuilt in the project code, release. An upgrade that does not pass goes back to the idea stage, with its results public.](docs/whitepaper/upgrade-path.png)
 
 *The path of an upgrade, from idea to release*
-
-Idea · your own tools, · any language\
-Locked in · no more changes, · then new tracks\
-Exam · all cars, all tracks, · official program\
-Rebuilt · in the project code, · same gain again\
-Release · for every pilot, · credit to the author\
-not passed: results are public, try again
 
 **To pass, the new brain has to:**
 
