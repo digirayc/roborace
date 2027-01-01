@@ -423,8 +423,8 @@ static void rc_inward_at(const rc_track *track, int side, int i, /* NOLINT(bugpr
 }
 
 static int rc_corner_solid(const rc_track *track,
-                           int side,
-                           int seg,
+                           int side, /* NOLINT(bugprone-easily-swappable-parameters) */
+                           int seg, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double px, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double py, /* NOLINT(bugprone-easily-swappable-parameters) */
                            double qx, /* NOLINT(bugprone-easily-swappable-parameters) */

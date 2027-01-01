@@ -118,7 +118,7 @@ static int rc_line_cross(const rc_track *track,
                          double y0, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double x1, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double y1, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double *fraction_out,
+                         double *fraction_out, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double *x_out, /* NOLINT(bugprone-easily-swappable-parameters) */
                          double *y_out, /* NOLINT(bugprone-easily-swappable-parameters) */
                          int *direction_out)
