@@ -1,0 +1,148 @@
+name: Core
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  trajectory:
+    name: Trajectory ${{ matrix.os }} ${{ matrix.compiler }} ${{ matrix.build }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        compiler: [gcc, clang]
+        build: [Debug, Release]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned compilers
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y gcc-13 g++-13 clang-18 ninja-build cmake binutils
+          gcc-13 --version
+          clang-18 --version
+          gcc-13 --version | grep -F "13."
+          clang-18 --version | grep -F "18."
+
+      - name: Build and check committed trajectory bits
+        run: |
+          set -eux
+          if [ "${{ matrix.compiler }}" = gcc ]; then
+            export CC=gcc-13 CXX=g++-13
+          else
+            export CC=clang-18 CXX=clang++-18
+          fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build }}
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+          ./build/test_trajectory
+          ./build/test_selftest
+          sh tools/ci/check_nm.sh build/librace_core.a
+          sh tools/ci/check_fma.sh build/librace_core.a
+
+  sanitizers:
+    name: Sanitizers
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned compilers
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y gcc-13 clang-18 ninja-build cmake
+
+      - name: AddressSanitizer and UndefinedBehaviorSanitizer
+        run: |
+          set -eux
+          export CC=clang-18 CXX=clang++-18
+          export ASAN_OPTIONS=halt_on_error=1:abort_on_error=1
+          export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+          cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DRC_SANITIZE_ADDRESS=ON
+          cmake --build build-asan
+          ctest --test-dir build-asan --output-on-failure
+
+      - name: MemorySanitizer
+        run: |
+          set -eux
+          export CC=clang-18 CXX=clang++-18
+          cmake -S . -B build-msan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DRC_SANITIZE_MEMORY=ON
+          cmake --build build-msan
+          ctest --test-dir build-msan --output-on-failure
+
+  static-analysis:
+    name: Static analysis
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install tools
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y gcc-13 clang-18 clang-tidy-18 ninja-build cmake
+
+      - name: clang-tidy
+        run: |
+          set -eux
+          export CC=clang-18
+          cmake -S . -B build-tidy -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          clang-tidy-18 -p build-tidy --warnings-as-errors='*' \
+            core/src/rc_params.c core/src/rc_race.c core/src/rc_selftest.c core/src/rc_vehicle.c \
+            --checks='-*,bugprone-*,cert-*,clang-analyzer-*'
+
+      - name: gcc -fanalyzer
+        run: |
+          set -eux
+          for src in core/src/rc_params.c core/src/rc_race.c core/src/rc_selftest.c core/src/rc_vehicle.c; do
+            gcc-13 -std=c11 -Wpedantic -fanalyzer \
+              -I core/include -I core/src -I third_party/openlibm/include -I third_party/openlibm/src \
+              -ffp-contract=off -fno-fast-math \
+              -Wall -Wextra -Wconversion -Wsign-conversion -Wshadow -Wdouble-promotion \
+              -Wstrict-prototypes -Wmissing-prototypes -Wvla -Werror \
+              -c "$src" -o /tmp/analyzer.o
+          done
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install tools
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 ninja-build cmake
+
+      - name: llvm-cov core line coverage
+        run: |
+          set -eux
+          export CC=clang-18 CXX=clang++-18
+          cmake -S . -B build-cov -G Ninja -DCMAKE_BUILD_TYPE=Debug -DRC_COVERAGE=ON
+          cmake --build build-cov
+          for t in test_api test_property test_reference test_trajectory test_selftest test_cpp_header; do
+            LLVM_PROFILE_FILE="${{ github.workspace }}/build-cov/${t}.profraw" "./build-cov/${t}"
+          done
+          llvm-profdata-18 merge -sparse build-cov/*.profraw -o build-cov/core.profdata
+          llvm-cov-18 report build-cov/test_api -instr-profile=build-cov/core.profdata core/
+          pct="$(llvm-cov-18 report build-cov/test_api -instr-profile=build-cov/core.profdata core/ | awk '/^TOTAL/ {gsub(/%/,"",$10); print $10}')"
+          echo "core line coverage: ${pct}%"
+          awk -v p="$pct" 'BEGIN { if (p+0 < 90) exit 1 }'
