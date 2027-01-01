@@ -46,3 +46,16 @@ This directory holds vendored libraries. Each library keeps its upstream licence
   - `src/e_exp.c` is not vendored. `tanh` uses `expm1`.
   - `include/rcm_math.h` was added as the declaration header used by the core.
   - The unused umbrella header `include/openlibm.h` was not kept, because it includes fenv headers that this subset does not vendor.
+
+## yyjson
+
+- Name: yyjson
+- Upstream: https://github.com/ibireme/yyjson
+- Commit: `6447536015f3d600f3d65323b10976103b337ca7`
+- Licence: MIT. See `yyjson/LICENSE`.
+- Files taken:
+  - `LICENSE`
+  - `src/yyjson.c`
+  - `src/yyjson.h`
+- Not taken: documentation, tests, and the writer. The library is built with `YYJSON_DISABLE_WRITER` and `YYJSON_DISABLE_NON_STANDARD`.
+- Changes: none. `YYJSON_DISABLE_FAST_FP_CONV` is not defined, so number parsing stays correctly rounded and independent of the locale.

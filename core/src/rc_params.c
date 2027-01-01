@@ -47,6 +47,38 @@ double rc_abs(double x)
     return (x < 0.0) ? -x : x;
 }
 
+double rc_hypot(double x, double y)
+{
+    return rcm_sqrt(x * x + y * y);
+}
+
+double rc_dot(double ax, double ay, double bx, double by)
+{
+    return ax * bx + ay * by;
+}
+
+double rc_cross(double ax, double ay, double bx, double by)
+{
+    return ax * by - ay * bx;
+}
+
+int rc_next_index(int i, int n)
+{
+    int j = i + 1;
+    if (j == n) {
+        return 0;
+    }
+    return j;
+}
+
+int rc_prev_index(int i, int n)
+{
+    if (i == 0) {
+        return n - 1;
+    }
+    return i - 1;
+}
+
 static int rc_params_finite(const rc_vehicle_params *p)
 {
     return rc_isfinite(p->mu) && rc_isfinite(p->c_front) && rc_isfinite(p->c_rear) &&
@@ -96,7 +128,7 @@ rc_status rc_params_validate_state(const rc_vehicle_params *params,
     if (!rc_state_finite(state)) {
         return RC_ERR_NONFINITE;
     }
-    if (rcm_sqrt(state->vx * state->vx + state->vy * state->vy) > RC_SPEED_MAX) {
+    if (rc_hypot(state->vx, state->vy) > RC_SPEED_MAX) {
         return RC_ERR_STATE;
     }
     if (rc_abs(state->steering_angle) > params->steering_angle_limit) {

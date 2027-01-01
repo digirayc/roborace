@@ -33,8 +33,21 @@ typedef enum rc_status {
     RC_ERR_PARAMS = 4,
     RC_ERR_SELFTEST = 5,
     RC_ERR_STATE = 6,
-    RC_ERR_COUNT = 7
+    RC_ERR_COUNT = 7,
+    RC_ERR_TRACK = 8
 } rc_status;
+
+enum {
+    RC_TRACK_MIN_POINTS = 8,
+    RC_TRACK_MAX_POINTS = 4096,
+    RC_TRACK_MAX_LINES = 16
+};
+
+#define RC_TRACK_COORD_MAX 10000.0
+#define RC_TRACK_WIDTH_MAX 100.0
+#define RC_TRACK_CENTRE_SEG_MIN 0.05
+#define RC_TRACK_WALL_SEG_MIN 0.001
+#define RC_TRACK_SOLID_MIN 0.2
 
 typedef struct rc_vehicle_params {
     double mu;
@@ -88,6 +101,37 @@ typedef struct rc_vehicle_forces {
     double ax_cmd;
 } rc_vehicle_forces;
 
+typedef struct rc_track_point {
+    double x;
+    double y;
+    double left;
+    double right;
+} rc_track_point;
+
+/*
+ * Built track storage. The caller owns it. rc_track_build fills it.
+ * A race only reads the track: it must outlive every race that uses it and
+ * must not change while those races run. On error, rc_track_build leaves
+ * the storage unchanged.
+ */
+typedef struct rc_track {
+    int point_count;
+    int line_count;
+    double length;
+    rc_track_point point[RC_TRACK_MAX_POINTS];
+    int line[RC_TRACK_MAX_LINES];
+    double left_x[RC_TRACK_MAX_POINTS];
+    double left_y[RC_TRACK_MAX_POINTS];
+    double right_x[RC_TRACK_MAX_POINTS];
+    double right_y[RC_TRACK_MAX_POINTS];
+    double dir_x[RC_TRACK_MAX_POINTS];
+    double dir_y[RC_TRACK_MAX_POINTS];
+    double nrm_x[RC_TRACK_MAX_POINTS];
+    double nrm_y[RC_TRACK_MAX_POINTS];
+    double seg_len[RC_TRACK_MAX_POINTS];
+    double s[RC_TRACK_MAX_POINTS];
+} rc_track;
+
 typedef struct rc_race {
     int car_count;
     int tick;
@@ -112,6 +156,19 @@ RC_API RC_NODISCARD rc_status rc_vehicle_eval(const rc_vehicle_params *params,
 RC_API RC_NODISCARD rc_status rc_vehicle_step(const rc_vehicle_params *params,
                                              const rc_command *command,
                                              rc_vehicle_state *state);
+
+RC_API RC_NODISCARD rc_status rc_track_build(rc_track *track,
+                                           const rc_track_point *points,
+                                           int point_count,
+                                           const int *lines,
+                                           int line_count);
+
+RC_API RC_NODISCARD rc_status rc_track_locate(const rc_track *track,
+                                             double x,
+                                             double y,
+                                             int *segment_out,
+                                             double *distance_out,
+                                             double *offset_out);
 
 RC_API RC_NODISCARD rc_status rc_race_init(rc_race *race,
                                           const rc_vehicle_params *params,

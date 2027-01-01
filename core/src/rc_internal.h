@@ -13,6 +13,11 @@ int rc_command_finite(const rc_command *command);
 uint64_t rc_double_bits(double x);
 double rc_clamp(double x, double lo, double hi);
 double rc_abs(double x);
+double rc_hypot(double x, double y);
+double rc_dot(double ax, double ay, double bx, double by);
+double rc_cross(double ax, double ay, double bx, double by);
+int rc_next_index(int i, int n);
+int rc_prev_index(int i, int n);
 
 rc_status rc_params_validate_state(const rc_vehicle_params *params,
                                    const rc_vehicle_state *state);
