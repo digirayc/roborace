@@ -22,7 +22,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-`ctest` checks the self-test bits, the public API, the vehicle properties, the reference comparison and the committed per-preset trajectories. Rebuild with `-DCMAKE_BUILD_TYPE=Debug` to repeat the trajectory check at `-O0`.
+`ctest` checks the self-test bits, the public API, the vehicle properties, the reference comparison, the committed per-preset trajectories, tracks, contact and the committed race bits. Rebuild with `-DCMAKE_BUILD_TYPE=Debug` to repeat the trajectory and race-bit checks at `-O0`. The core can load a closed track, resolve car and wall contact, and report contact and line-crossing events.
 
 ## How to help
 

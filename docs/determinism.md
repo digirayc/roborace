@@ -12,7 +12,7 @@ The same inputs must produce bit-identical outputs on every supported machine.
 6. A separate CI build on GCC 13 and Clang 18, Linux x86_64 and Linux aarch64, compiles the library with `-ffp-contract=fast` and, on x86_64, `-mfma`. That build passes only if `rc_selftest()` and `rc_race_init()` both return `RC_ERR_SELFTEST`.
 7. The core is single-threaded. It reads no clock, environment, locale or file. It allocates no memory and has no mutable global state.
 8. This task uses no random generator. Tests that need random inputs keep their own seeded generator and print the seed on failure.
-9. Contact is not part of this revision. When contact is added, resolution order will be canonical: sorted by car index, then by wall segment index.
+9. Contact resolution is canonical. Each velocity round takes the contact with the highest approach speed. Approach speeds closer than `1e-12` m/s count as equal. A tie goes to car pairs before walls, then to the lower car numbers. All approaching contacts of the same pair, or of the same car with the walls, are treated together. Position correction walks car pairs in order of their numbers, then cars against walls.
 10. Non-finite or out-of-range commands are rejected with a status. The core never clamps NaN. A failed call leaves outputs unchanged.
 11. Any future hash is computed over explicitly serialised fields, never over raw structs.
 
@@ -23,3 +23,7 @@ Our sources compile as C11 with `-std=c11 -Wpedantic` and the warning set requir
 ## Golden trajectories
 
 Each preset has one committed trajectory. The test starts from rest, applies full drive until speed exceeds `v_switch`, steers at the limit, brakes through zero, then reverses, and compares the seven final state fields as raw IEEE bits. CI repeats that check on GCC and Clang, Linux x86_64 and Linux aarch64, `-O0` and `-O3`.
+
+## Golden race
+
+One committed race runs 500 driver steps on `course.json` with default, touring, sprint and default. The test compares the seven final state fields of each car as raw IEEE bits, the total event count, and a 64-bit FNV-1a hash of every event. The hash writes each event field in this order, little-endian: `type`, `tick`, `fraction`, `car_a`, `car_b`, `wall_side`, `wall_seg`, `line`, `direction`, `impulse`, `x`, `y`. CI repeats that check in the same eight configurations as the trajectories.

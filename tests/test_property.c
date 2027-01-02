@@ -608,6 +608,147 @@ static void test_tall_car_drive(void)
     RC_CHECK(forces.ax < 5.1);
 }
 
+static void test_speed_limits_one(const rc_vehicle_params *params, const char *label)
+{
+    rc_vehicle_state state = rc_zero_state();
+    rc_command command;
+    double prev_speed;
+    double limit = params->mu * params->gravity;
+    int step;
+    int reached_max = 0;
+    int reached_min = 0;
+
+    state.vx = 15.0;
+    state.yaw_rate = 8.0;
+    command.target_steering_angle = 0.0;
+    command.target_acceleration = 0.0;
+    prev_speed = hypot(state.vx, state.vy);
+    for (step = 0; step < 2000; ++step) {
+        double speed;
+        double drop;
+        if (rc_vehicle_step(params, &command, &state) != RC_OK) {
+            fprintf(stderr, "%s spin step failed at %d\n", label, step);
+            rc_test_fails += 1;
+            return;
+        }
+        speed = hypot(state.vx, state.vy);
+        drop = (prev_speed - speed) / RC_PHYSICS_DT;
+        if (drop > limit + 1e-9) {
+            fprintf(stderr, "%s spin drop %a exceeds mu*g %a at step %d\n", label, drop, limit,
+                    step);
+            rc_test_fails += 1;
+            return;
+        }
+        prev_speed = speed;
+    }
+
+    state = rc_zero_state();
+    command.target_acceleration = params->a_max;
+    for (step = 0; step < 20000; ++step) {
+        if (rc_vehicle_step(params, &command, &state) != RC_OK) {
+            fprintf(stderr, "%s throttle step failed at %d\n", label, step);
+            rc_test_fails += 1;
+            return;
+        }
+        if (state.vx > params->v_max) {
+            fprintf(stderr, "%s vx %a exceeded v_max %a\n", label, state.vx, params->v_max);
+            rc_test_fails += 1;
+            return;
+        }
+        if (state.vx == params->v_max) {
+            reached_max = 1;
+        }
+    }
+    if (!reached_max) {
+        fprintf(stderr, "%s never reached v_max, vx=%a\n", label, state.vx);
+        rc_test_fails += 1;
+    }
+
+    state = rc_zero_state();
+    command.target_acceleration = -params->a_max;
+    for (step = 0; step < 20000; ++step) {
+        if (rc_vehicle_step(params, &command, &state) != RC_OK) {
+            fprintf(stderr, "%s reverse step failed at %d\n", label, step);
+            rc_test_fails += 1;
+            return;
+        }
+        if (state.vx < params->v_min) {
+            fprintf(stderr, "%s vx %a exceeded v_min %a\n", label, state.vx, params->v_min);
+            rc_test_fails += 1;
+            return;
+        }
+        if (state.vx == params->v_min) {
+            reached_min = 1;
+        }
+    }
+    if (!reached_min) {
+        fprintf(stderr, "%s never reached v_min, vx=%a\n", label, state.vx);
+        rc_test_fails += 1;
+    }
+
+    state = rc_zero_state();
+    state.vx = 1.5 * params->v_max;
+    command.target_acceleration = params->a_max;
+    prev_speed = state.vx;
+    if (rc_vehicle_step(params, &command, &state) != RC_OK) {
+        fprintf(stderr, "%s 1.5 v_max rejected\n", label);
+        rc_test_fails += 1;
+        return;
+    }
+    if (state.vx > prev_speed) {
+        fprintf(stderr, "%s drive increased overspeed vx=%a\n", label, state.vx);
+        rc_test_fails += 1;
+    }
+    command.target_acceleration = -params->a_max;
+    for (step = 0; step < 500; ++step) {
+        if (rc_vehicle_step(params, &command, &state) != RC_OK) {
+            fprintf(stderr, "%s overspeed forward step failed\n", label);
+            rc_test_fails += 1;
+            return;
+        }
+    }
+    if (!(state.vx < prev_speed)) {
+        fprintf(stderr, "%s overspeed forward did not slow, vx=%a\n", label, state.vx);
+        rc_test_fails += 1;
+    }
+
+    state = rc_zero_state();
+    state.vx = 1.5 * params->v_min;
+    command.target_acceleration = -params->a_max;
+    prev_speed = state.vx;
+    if (rc_vehicle_step(params, &command, &state) != RC_OK) {
+        fprintf(stderr, "%s 1.5 v_min rejected\n", label);
+        rc_test_fails += 1;
+        return;
+    }
+    if (state.vx < prev_speed) {
+        fprintf(stderr, "%s drive increased reverse overspeed vx=%a\n", label, state.vx);
+        rc_test_fails += 1;
+    }
+    command.target_acceleration = params->a_max;
+    for (step = 0; step < 500; ++step) {
+        if (rc_vehicle_step(params, &command, &state) != RC_OK) {
+            fprintf(stderr, "%s overspeed reverse step failed\n", label);
+            rc_test_fails += 1;
+            return;
+        }
+    }
+    if (!(state.vx > prev_speed)) {
+        fprintf(stderr, "%s overspeed reverse did not slow, vx=%a\n", label, state.vx);
+        rc_test_fails += 1;
+    }
+}
+
+static void test_speed_limits(void)
+{
+    int i;
+    for (i = 0; i < 3; ++i) {
+        rc_vehicle_params params;
+        RC_CHECK_STATUS(rc_presets[i](&params), RC_OK);
+        test_speed_limits_one(&params, i == 0 ? "default" : (i == 1 ? "touring" : "sprint"));
+    }
+}
+
 static void test_nonfinite(void)
 {
     rc_vehicle_params params;
@@ -638,6 +779,7 @@ int main(void)
     test_stability();
     test_review2_properties();
     test_tall_car_drive();
+    test_speed_limits();
     test_nonfinite();
     return rc_test_end();
 }

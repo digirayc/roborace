@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "rc_internal.h"
 
+#include "rcm_math.h"
+
 #include <float.h>
 
 int rc_isfinite(double x)
@@ -25,7 +27,7 @@ uint64_t rc_double_bits(double x)
 {
     uint64_t bits = 0;
     /* memcpy is required for IEEE bit extraction. Annex K memcpy_s is not available here. */
-    memcpy(&bits, &x, sizeof(bits)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
+    memcpy(&bits, &x, sizeof(bits)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling): IEEE bit extract; Annex K is unavailable */
     return bits;
 }
 
@@ -40,9 +42,9 @@ double rc_clamp(double x, double lo, double hi)
     return x;
 }
 
-double rc_abs(double x)
+double rc_hypot(double x, double y)
 {
-    return (x < 0.0) ? -x : x;
+    return rcm_sqrt(x * x + y * y);
 }
 
 static int rc_params_finite(const rc_vehicle_params *p)
@@ -69,8 +71,10 @@ rc_status rc_params_validate(const rc_vehicle_params *params)
         params->yaw_inertia <= 0.0 || params->steering_angle_limit <= 0.0 ||
         params->steering_angle_limit >= 1.5 || params->steering_rate_limit <= 0.0 ||
         params->v_switch <= 0.0 || params->a_max <= 0.0 || params->v_min >= 0.0 ||
-        params->v_max <= 0.0 || params->v_min >= params->v_max || params->width <= 0.0 ||
-        params->length <= 0.0 || params->gravity <= 0.0) {
+        params->v_max <= 0.0 || params->v_min >= params->v_max ||
+        params->v_max > RC_DRIVE_SPEED_LIMIT_MAX ||
+        -params->v_min > RC_DRIVE_SPEED_LIMIT_MAX || params->width < RC_CAR_SIZE_MIN ||
+        params->length < RC_CAR_SIZE_MIN || params->gravity <= 0.0) {
         return RC_ERR_PARAMS;
     }
     if (params->lf + params->lr > params->length) {
@@ -92,7 +96,7 @@ rc_status rc_params_validate_state(const rc_vehicle_params *params,
     if (!rc_state_finite(state)) {
         return RC_ERR_NONFINITE;
     }
-    if (state->vx < params->v_min || state->vx > params->v_max) {
+    if (rc_hypot(state->vx, state->vy) > RC_SPEED_MAX) {
         return RC_ERR_STATE;
     }
     if (rc_abs(state->steering_angle) > params->steering_angle_limit) {
@@ -197,5 +201,5 @@ rc_status rc_preset_sprint(rc_vehicle_params *out)
 
 const char *rc_core_version(void)
 {
-    return "0.1.0";
+    return "0.2.0";
 }
