@@ -49,11 +49,6 @@ static double rc_signed_to_cross(const rc_track *track, int i, rc_vec2 p)
                       rc_vec(track->dir_x[i], track->dir_y[i]));
 }
 
-typedef struct rc_wall_ref {
-    int side;
-    int index;
-} rc_wall_ref;
-
 static rc_vec2 rc_wall_point(const rc_track *track, rc_wall_ref ref)
 {
     if (ref.side == 0) {
@@ -130,11 +125,6 @@ static void rc_fill_group_boxes(rc_track *track)
         track->right_len2[i] =
             track->right_dx[i] * track->right_dx[i] + track->right_dy[i] * track->right_dy[i];
     }
-}
-
-static int rc_boxes_overlap(rc_wall_box a, rc_wall_box b)
-{
-    return a.min_x <= b.max_x && b.min_x <= a.max_x && a.min_y <= b.max_y && b.min_y <= a.max_y;
 }
 
 static rc_wall_box rc_segment_box(rc_vec2 a, rc_vec2 b)

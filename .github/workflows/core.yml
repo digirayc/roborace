@@ -212,7 +212,8 @@ jobs:
           cmake -S . -B build-cov -G Ninja -DCMAKE_BUILD_TYPE=Debug -DRC_COVERAGE=ON
           cmake --build build-cov
           for t in test_api test_property test_reference test_trajectory test_selftest \
-                   test_track test_track_locale test_contact test_events test_race_bits \
+                   test_track test_track_locale test_contact_impacts test_contact_walls \
+                   test_contact_races test_contact_piles test_events test_race_bits \
                    test_cpp_header; do
             LLVM_PROFILE_FILE="${{ github.workspace }}/build-cov/${t}.profraw" "./build-cov/${t}"
           done

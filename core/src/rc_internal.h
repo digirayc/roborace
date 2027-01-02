@@ -106,6 +106,16 @@ void rc_deriv(const rc_vehicle_params *params,
               rc_vehicle_state *deriv_out,
               rc_vehicle_forces *forces_out);
 
+typedef struct rc_wall_ref {
+    int side;
+    int index;
+} rc_wall_ref;
+
+RC_INLINE int rc_boxes_overlap(rc_wall_box a, rc_wall_box b)
+{
+    return a.min_x <= b.max_x && b.min_x <= a.max_x && a.min_y <= b.max_y && b.min_y <= a.max_y;
+}
+
 typedef struct rc_body {
     double cx;
     double cy;
@@ -141,6 +151,8 @@ void rc_body_build(const rc_vehicle_params *params, const rc_vehicle_state *stat
 int rc_detect_car_car(const rc_body *a, const rc_body *b, rc_manifold *out);
 int rc_detect_car_wall(const rc_track *track, const rc_body *body, int skip, rc_manifold *out,
                        int cap);
+int rc_wall_solid_side(const rc_track *track, rc_wall_ref ref, int end, rc_vec2 p, rc_vec2 q);
+int rc_wall_point_solid(const rc_track *track, rc_vec2 p);
 void rc_contact_to_world(rc_vehicle_state *state, double *wx, double *wy);
 void rc_contact_to_body(rc_vehicle_state *state, double wx, double wy);
 enum { RC_MAX_WALL_EVENTS = 48 };
