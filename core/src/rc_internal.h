@@ -7,17 +7,93 @@
 #include <stdint.h>
 #include <string.h>
 
+#if defined(__GNUC__) || defined(__clang__)
+#define RC_INLINE static inline __attribute__((always_inline))
+#else
+#define RC_INLINE static inline
+#endif
+
 int rc_isfinite(double x);
 int rc_state_finite(const rc_vehicle_state *state);
 int rc_command_finite(const rc_command *command);
 uint64_t rc_double_bits(double x);
 double rc_clamp(double x, double lo, double hi);
-double rc_abs(double x);
+RC_INLINE double rc_abs(double x)
+{
+    return (x < 0.0) ? -x : x;
+}
+
 double rc_hypot(double x, double y);
-double rc_dot(double ax, double ay, double bx, double by);
-double rc_cross(double ax, double ay, double bx, double by);
-int rc_next_index(int i, int n);
-int rc_prev_index(int i, int n);
+
+RC_INLINE double rc_dot(double ax, double ay, double bx, double by)
+{
+    return ax * bx + ay * by;
+}
+
+RC_INLINE double rc_cross(double ax, double ay, double bx, double by)
+{
+    return ax * by - ay * bx;
+}
+
+RC_INLINE int rc_next_index(int i, int n)
+{
+    int j = i + 1;
+    if (j == n) {
+        return 0;
+    }
+    return j;
+}
+
+RC_INLINE int rc_prev_index(int i, int n)
+{
+    if (i == 0) {
+        return n - 1;
+    }
+    return i - 1;
+}
+
+typedef struct rc_vec2 {
+    double x;
+    double y;
+} rc_vec2;
+
+RC_INLINE rc_vec2 rc_vec(double x, double y)
+{
+    rc_vec2 v;
+    v.x = x;
+    v.y = y;
+    return v;
+}
+
+RC_INLINE rc_vec2 rc_vec_add(rc_vec2 a, rc_vec2 b)
+{
+    return rc_vec(a.x + b.x, a.y + b.y);
+}
+
+RC_INLINE rc_vec2 rc_vec_sub(rc_vec2 a, rc_vec2 b)
+{
+    return rc_vec(a.x - b.x, a.y - b.y);
+}
+
+RC_INLINE rc_vec2 rc_vec_scale(rc_vec2 a, double s)
+{
+    return rc_vec(a.x * s, a.y * s);
+}
+
+RC_INLINE double rc_vec_dot(rc_vec2 a, rc_vec2 b)
+{
+    return a.x * b.x + a.y * b.y;
+}
+
+RC_INLINE double rc_vec_cross(rc_vec2 a, rc_vec2 b)
+{
+    return a.x * b.y - a.y * b.x;
+}
+
+RC_INLINE double rc_vec_len(rc_vec2 a)
+{
+    return rc_hypot(a.x, a.y);
+}
 
 rc_status rc_params_validate_state(const rc_vehicle_params *params,
                                    const rc_vehicle_state *state);
@@ -86,23 +162,29 @@ typedef struct rc_impulse_log {
     double wall_wy[RC_MAX_WALL_EVENTS];
 } rc_impulse_log;
 
-int rc_contact_solve_velocity(const rc_vehicle_params *params,
-                              rc_vehicle_state *states,
-                              int car_count,
-                              const rc_track *track,
-                              const rc_contact_params *contact,
-                              int *rounds_out,
-                              rc_impulse_log *log);
+void rc_contact_solve_velocity(const rc_vehicle_params *params,
+                               rc_vehicle_state *states,
+                               int car_count,
+                               const rc_track *track,
+                               const rc_contact_params *contact,
+                               int *rounds_out,
+                               rc_impulse_log *log);
 void rc_front_middle(const rc_vehicle_params *params,
                      const rc_vehicle_state *state,
                      double *x,
                      double *y);
 rc_status rc_race_tick_events(rc_race *race, rc_event *events, int event_cap, int *event_count);
-int rc_contact_solve_position(const rc_vehicle_params *params,
-                              rc_vehicle_state *states,
-                              int car_count,
-                              const rc_track *track,
-                              int *passes_out);
+void rc_contact_solve_position(const rc_vehicle_params *params,
+                               rc_vehicle_state *states,
+                               int car_count,
+                               const rc_track *track,
+                               int *passes_out);
+void rc_contact_resolve(const rc_vehicle_params *params,
+                        rc_vehicle_state *states,
+                        int car_count,
+                        const rc_track *track,
+                        const rc_contact_params *contact,
+                        rc_impulse_log *log);
 rc_status rc_race_tick(rc_race *race);
 double rc_contact_max_depth(const rc_vehicle_params *params,
                             const rc_vehicle_state *states,

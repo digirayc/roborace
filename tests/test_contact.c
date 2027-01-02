@@ -86,6 +86,20 @@ static rc_vehicle_state rc_place_on_track(const rc_track *track, int index, doub
     return s;
 }
 
+static int rc_commit_solved(rc_race *race, const rc_vehicle_state *staged, int n)
+{
+    int i;
+    for (i = 0; i < n; ++i) {
+        if (!rc_state_finite(&staged[i]) || rc_hypot(staged[i].vx, staged[i].vy) > RC_SPEED_MAX) {
+            return 0;
+        }
+        race->state[i] = staged[i];
+        rc_front_middle(&race->params[i], &race->state[i], &race->front_x[i], &race->front_y[i]);
+    }
+    race->tick += 1;
+    return 1;
+}
+
 static int rc_same_manifolds(const rc_manifold *a, int na, const rc_manifold *b, int nb)
 {
     int k;
@@ -137,16 +151,17 @@ int main(void)
         params[0].yaw_inertia *= 0.2 + 4.8 * rc_rng_span(0.0, 1.0);
         params[1].yaw_inertia *= 0.2 + 4.8 * rc_rng_span(0.0, 1.0);
         memset(states, 0, sizeof(states));
-        states[0].yaw = rc_rng_span(-0.4, 0.4);
-        states[1].yaw = ((hits % 2) == 0) ? states[0].yaw : rc_rng_span(-0.4, 0.4);
-        states[0].vx = rc_rng_span(-4.0, 4.0);
-        states[1].vx = rc_rng_span(-4.0, 4.0);
-        states[0].vy = rc_rng_span(-1.0, 1.0);
-        states[1].vy = rc_rng_span(-1.0, 1.0);
+        states[0].yaw = rc_rng_span(-3.141592653589793, 3.141592653589793);
+        states[1].yaw = ((hits % 2) == 0) ? states[0].yaw
+                                          : rc_rng_span(-3.141592653589793, 3.141592653589793);
+        states[0].vx = rc_rng_span(-15.0, 15.0);
+        states[1].vx = rc_rng_span(-15.0, 15.0);
+        states[0].vy = rc_rng_span(-15.0, 15.0);
+        states[1].vy = rc_rng_span(-15.0, 15.0);
         states[0].yaw_rate = rc_rng_span(-2.0, 2.0);
         states[1].yaw_rate = rc_rng_span(-2.0, 2.0);
-        states[1].x = rc_rng_span(0.25, 0.55);
-        states[1].y = rc_rng_span(-0.2, 0.2);
+        states[1].x = rc_rng_span(-0.45, 0.45);
+        states[1].y = rc_rng_span(-0.35, 0.35);
         rc_body_build(&params[0], &states[0], &ba);
         rc_body_build(&params[1], &states[1], &bb);
         if (!rc_detect_car_car(&ba, &bb, &man)) {
@@ -185,9 +200,9 @@ int main(void)
             }
         }
         hits += 1;
-        (void)passes;
+        RC_CHECK(passes >= 0);
     }
-    printf("contact impacts %d\n", hits);
+    RC_CHECK(hits == 100000);
 
     /* every overlapping pair must produce a manifold, including deep side overlap */
     rc_rng_seed(seed ^ 0x0A71ULL);
@@ -245,26 +260,30 @@ int main(void)
     }
 
     rc_rng_seed(seed ^ 0x51A9ULL);
-    for (trial = 0; trial < 2000; ++trial) {
+    hits = 0;
+    while (hits < 100000) {
         rc_vehicle_params params[2];
         rc_vehicle_state a[2];
         rc_vehicle_state b[2];
         rc_body ba;
         rc_body bb;
         rc_manifold man;
-        params[0] = presets[trial % 3];
-        params[1] = presets[(trial + 1) % 3];
-        params[0].mass *= 0.2 + 4.8 * ((trial % 7) / 6.0);
-        params[1].yaw_inertia *= 0.2 + 4.8 * ((trial % 11) / 10.0);
+        params[0] = presets[hits % 3];
+        params[1] = presets[(hits + 1) % 3];
+        params[0].mass *= 0.2 + 4.8 * rc_rng_span(0.0, 1.0);
+        params[1].mass *= 0.2 + 4.8 * rc_rng_span(0.0, 1.0);
+        params[0].yaw_inertia *= 0.2 + 4.8 * rc_rng_span(0.0, 1.0);
+        params[1].yaw_inertia *= 0.2 + 4.8 * rc_rng_span(0.0, 1.0);
         memset(a, 0, sizeof(a));
-        a[0].yaw = rc_rng_span(-0.3, 0.3);
-        a[1].yaw = ((trial % 2) == 0) ? a[0].yaw : rc_rng_span(-0.3, 0.3);
-        a[0].vx = 3.0;
-        a[1].vx = -2.0;
-        a[0].vy = rc_rng_span(-0.4, 0.4);
-        a[1].vy = rc_rng_span(-0.4, 0.4);
-        a[1].x = 0.4;
-        a[1].y = rc_rng_span(-0.1, 0.1);
+        a[0].yaw = rc_rng_span(-3.141592653589793, 3.141592653589793);
+        a[1].yaw = ((hits % 2) == 0) ? a[0].yaw
+                                      : rc_rng_span(-3.141592653589793, 3.141592653589793);
+        a[0].vx = rc_rng_span(-15.0, 15.0);
+        a[1].vx = rc_rng_span(-15.0, 15.0);
+        a[0].vy = rc_rng_span(-15.0, 15.0);
+        a[1].vy = rc_rng_span(-15.0, 15.0);
+        a[1].x = rc_rng_span(-0.45, 0.45);
+        a[1].y = rc_rng_span(-0.35, 0.35);
         rc_body_build(&params[0], &a[0], &ba);
         rc_body_build(&params[1], &a[1], &bb);
         if (!rc_detect_car_car(&ba, &bb, &man)) {
@@ -279,24 +298,51 @@ int main(void)
             rc_contact_solve_velocity(params, a, 2, NULL, &contact, NULL, NULL);
             rc_contact_solve_velocity(swapped, b, 2, NULL, &contact, NULL, NULL);
         }
-        if (fabs(a[0].vx - b[1].vx) > 1e-5 || fabs(a[0].vy - b[1].vy) > 1e-5 ||
-            fabs(a[1].vx - b[0].vx) > 1e-5 || fabs(a[1].vy - b[0].vy) > 1e-5) {
-            rc_fail_seed("swap", seed ^ 0x51A9ULL, trial);
+        if (fabs(a[0].vx - b[1].vx) > 1e-9 || fabs(a[0].vy - b[1].vy) > 1e-9 ||
+            fabs(a[1].vx - b[0].vx) > 1e-9 || fabs(a[1].vy - b[0].vy) > 1e-9 ||
+            fabs(a[0].yaw_rate - b[1].yaw_rate) > 1e-9 ||
+            fabs(a[1].yaw_rate - b[0].yaw_rate) > 1e-9) {
+            rc_fail_seed("swap", seed ^ 0x51A9ULL, hits);
             fprintf(stderr, "a %a %a %a %a b %a %a %a %a\n", a[0].vx, a[0].vy, a[1].vx, a[1].vy, b[0].vx,
                     b[0].vy, b[1].vx, b[1].vy);
             return 1;
         }
+        hits += 1;
+    }
+    RC_CHECK(hits == 100000);
+
+    {
+        rc_vehicle_params params[2];
+        rc_vehicle_state states[2];
+        rc_body ba;
+        rc_body bb;
+        rc_manifold man;
+        RC_CHECK_STATUS(rc_preset_default(&params[0]), RC_OK);
+        params[1] = params[0];
+        params[0].lf = 0.24;
+        params[0].lr = 0.06;
+        params[0].length = 0.40;
+        params[0].width = 0.20;
+        params[1] = params[0];
+        memset(states, 0, sizeof(states));
+        states[1].x = 0.48;
+        states[1].yaw = 3.141592653589793;
+        rc_body_build(&params[0], &states[0], &ba);
+        rc_body_build(&params[1], &states[1], &bb);
+        RC_CHECK(rc_detect_car_car(&ba, &bb, &man));
+        RC_CHECK(fabs(ba.cx - 0.09) < 1e-12);
     }
 
     {
         const char *paths[2] = {"tracks/oval.json", "tracks/course.json"};
         int pi;
+        int wall_contacts = 0;
         rc_rng_seed(seed ^ 0x9A11ULL);
         for (pi = 0; pi < 2; ++pi) {
             static rc_track skip_track;
             int sample;
             RC_CHECK(rc_fixture_load_track(paths[pi], &skip_track));
-            for (sample = 0; sample < 80; ++sample) {
+            for (sample = 0; sample < 50000; ++sample) {
                 rc_vehicle_params params;
                 rc_vehicle_state state;
                 rc_body body;
@@ -305,12 +351,10 @@ int main(void)
                 int ns;
                 int nf;
                 int idx = (int)(rc_rng_next() % (uint64_t)skip_track.point_count);
-                double lat = ((sample % 2) == 0) ? 0.85 : -0.85;
-                if (pi == 1) {
-                    lat = ((sample % 2) == 0) ? 0.75 : -0.75;
-                }
+                double lat = rc_rng_span(-1.6, 1.6);
                 RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
-                state = rc_place_on_track(&skip_track, idx, lat, 0.06 * ((sample % 2) ? 1.0 : -1.0));
+                state = rc_place_on_track(&skip_track, idx, lat,
+                                          rc_rng_span(-3.141592653589793, 3.141592653589793));
                 rc_body_build(&params, &state, &body);
                 ns = rc_detect_car_wall(&skip_track, &body, 1, skip_m, 8);
                 nf = rc_detect_car_wall(&skip_track, &body, 0, full_m, 8);
@@ -318,8 +362,12 @@ int main(void)
                     rc_fail_seed("wall skip", seed ^ 0x9A11ULL, sample);
                     return 1;
                 }
+                if (ns > 0) {
+                    wall_contacts += 1;
+                }
             }
         }
+        RC_CHECK(wall_contacts >= 20000);
     }
 
     {
@@ -327,42 +375,54 @@ int main(void)
         int pi;
         for (pi = 0; pi < 2; ++pi) {
             static rc_track slide_track;
-            rc_vehicle_params params;
             rc_contact_params slide_contact;
+            int preset;
             int side;
             int speed;
+            int point;
             RC_CHECK(rc_fixture_load_track(paths[pi], &slide_track));
-            RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
             RC_CHECK_STATUS(rc_contact_defaults(&slide_contact), RC_OK);
-            for (side = -1; side <= 1; side += 2) {
+            for (preset = 0; preset < 3; ++preset) {
+              rc_vehicle_params params = presets[preset];
+              for (point = 0; point < slide_track.point_count; ++point) {
+               for (side = -1; side <= 1; side += 2) {
+                double lo = 0.05;
+                double hi = 2.0;
+                double best = -1.0;
+                int probe;
+                for (probe = 0; probe < 24; ++probe) {
+                    rc_vehicle_state state;
+                    rc_body body;
+                    rc_manifold wall[8];
+                    int seg;
+                    double s;
+                    double off;
+                    double mid = 0.5 * (lo + hi);
+                    state = rc_place_on_track(&slide_track, point, (double)side * mid,
+                                              0.0);
+                    rc_body_build(&params, &state, &body);
+                    if (rc_track_locate(&slide_track, state.x, state.y, &seg, &s, &off) == RC_OK &&
+                        rc_detect_car_wall(&slide_track, &body, 1, wall, 8) == 0) {
+                        best = mid;
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                if (best < 0.0) {
+                    continue;
+                }
                 for (speed = 1; speed <= 8; ++speed) {
                     rc_race race;
                     rc_vehicle_state state;
                     rc_command command;
-                    double lo = 0.4;
-                    double hi = 1.4;
-                    double best = 0.0;
-                    double lat;
+                    double lat = (double)side * (best - 0.001);
                     double prev;
                     int step;
                     int slide_hits = 0;
-                    int probe;
-                    for (probe = 0; probe < 30; ++probe) {
-                        double mid = 0.5 * (lo + hi);
-                        state = rc_place_on_track(&slide_track, 8, (double)side * mid,
-                                                  0.06 * (double)side);
-                        state.vx = (double)speed;
-                        if (rc_race_init(&race, &params, 1, &state, 1, &slide_track,
-                                         &slide_contact) == RC_OK) {
-                            best = mid;
-                            lo = mid;
-                        } else {
-                            hi = mid;
-                        }
-                    }
-                    lat = (double)side * (best - 0.001);
-                    state = rc_place_on_track(&slide_track, 8, lat, 0.06 * (double)side);
+                    state = rc_place_on_track(&slide_track, point, lat, 0.0);
                     state.vx = (double)speed;
+                    state.vy = 0.35 * (double)side;
                     RC_CHECK_STATUS(rc_race_init(&race, &params, 1, &state, 1, &slide_track,
                                                  &slide_contact),
                                     RC_OK);
@@ -370,7 +430,7 @@ int main(void)
                     command.target_acceleration = 0.0;
                     RC_CHECK_STATUS(rc_race_set_commands(&race, &command, 1), RC_OK);
                     prev = hypot(state.vx, state.vy);
-                    for (step = 0; step < 250; ++step) {
+                    for (step = 0; step < 30; ++step) {
                         rc_body body;
                         rc_manifold wall[8];
                         double now;
@@ -388,15 +448,16 @@ int main(void)
                         prev = now;
                     }
                     if (slide_hits == 0) {
-                        fprintf(stderr, "slide %s side %d speed %d never touched a wall\n", paths[pi],
-                                side, speed);
+                        fprintf(stderr, "slide %s preset %d point %d side %d speed %d never touched a wall\n",
+                                paths[pi], preset, point, side, speed);
                         return 1;
                     }
                 }
+               }
+              }
             }
         }
     }
-
     {
         rc_race race;
         rc_vehicle_params params;
@@ -434,17 +495,25 @@ int main(void)
         rc_rng_seed(seed ^ 0x71E1ULL);
         for (speed_i = 0; speed_i < 2; ++speed_i) {
             int pose;
-            for (pose = 0; pose < 20; ++pose) {
+            int tries = 0;
+            for (pose = 0; pose < 1000; ++pose) {
                 rc_race race;
                 rc_vehicle_state state;
                 rc_command command;
                 int step;
                 int idx = (int)(rc_rng_next() % (uint64_t)track.point_count);
-                double lat = (pose % 2 == 0) ? 0.7 : -0.7;
-                double yaw_off = (pose % 2 == 0) ? 0.9 : -0.9;
+                double side = (rc_rng_next() & 1u) ? 1.0 : -1.0;
+                double lat = side * rc_rng_span(0.55, 0.95);
+                double yaw_off = side * rc_rng_span(0.4, 1.2);
                 state = rc_place_on_track(&track, idx, lat, yaw_off);
                 state.vx = speeds[speed_i];
                 if (rc_race_init(&race, &params, 1, &state, 1, &track, &tunnel_contact) != RC_OK) {
+                    pose -= 1;
+                    tries += 1;
+                    if (tries > 20000) {
+                        rc_fail_seed("tunnel place", seed ^ 0x71E1ULL, pose);
+                        return 1;
+                    }
                     continue;
                 }
                 command.target_steering_angle = 0.0;
@@ -464,57 +533,71 @@ int main(void)
                 }
             }
             {
-                rc_race race;
-                rc_vehicle_params pair[2];
-                rc_vehicle_state states[2];
-                rc_command commands[2];
-                int step;
-                pair[0] = params;
-                pair[1] = params;
-                states[0] = rc_fixture_pose(2.0, 0.0, 0.0);
-                states[1] = rc_fixture_pose(2.0 + params.length + 0.05, 0.0, 3.141592653589793);
-                states[0].vx = speeds[speed_i];
-                states[1].vx = speeds[speed_i];
-                RC_CHECK_STATUS(rc_race_init(&race, pair, 2, states, 2, &track, &tunnel_contact), RC_OK);
-                commands[0].target_steering_angle = 0.0;
-                commands[0].target_acceleration = 0.0;
-                commands[1] = commands[0];
-                RC_CHECK_STATUS(rc_race_set_commands(&race, commands, 2), RC_OK);
-                for (step = 0; step < 40; ++step) {
-                    int seg;
-                    double s;
-                    double off;
-                    RC_CHECK_STATUS(rc_race_tick(&race), RC_OK);
-                    RC_CHECK(rc_contact_max_depth(pair, race.state, 2, &track) <= RC_CONTACT_DEPTH_MAX);
-                    RC_CHECK_STATUS(rc_track_locate(&track, race.state[0].x, race.state[0].y, &seg, &s,
-                                                    &off),
-                                    RC_OK);
-                    RC_CHECK_STATUS(rc_track_locate(&track, race.state[1].x, race.state[1].y, &seg, &s,
-                                                    &off),
-                                    RC_OK);
-                    if (race.state[0].x > race.state[1].x + 0.05) {
-                        rc_fail_seed("tunnel cars", seed ^ 0x71E1ULL, speed_i);
-                        return 1;
+                int pair_i;
+                int pair_tries = 0;
+                for (pair_i = 0; pair_i < 1000; ++pair_i) {
+                    rc_race race;
+                    rc_vehicle_params pair[2];
+                    rc_vehicle_state states[2];
+                    rc_command commands[2];
+                    int step;
+                    int idx = (int)(rc_rng_next() % (uint64_t)track.point_count);
+                    double lat = rc_rng_span(-0.2, 0.2);
+                    double gap = 0.04 + 0.08 * rc_rng_span(0.0, 1.0);
+                    pair[0] = params;
+                    pair[1] = params;
+                    states[0] = rc_place_on_track(&track, idx, lat, 0.0);
+                    states[1] = rc_place_on_track(&track, idx, lat, 3.141592653589793);
+                    states[1].x = states[0].x + (params.length + gap) * cos(states[0].yaw);
+                    states[1].y = states[0].y + (params.length + gap) * sin(states[0].yaw);
+                    states[0].vx = speeds[speed_i];
+                    states[1].vx = speeds[speed_i];
+                    if (rc_race_init(&race, pair, 2, states, 2, &track, &tunnel_contact) != RC_OK) {
+                        pair_i -= 1;
+                        pair_tries += 1;
+                        if (pair_tries > 20000) {
+                            rc_fail_seed("tunnel pair place", seed ^ 0x71E1ULL, pair_i);
+                            return 1;
+                        }
+                        continue;
+                    }
+                    commands[0].target_steering_angle = 0.0;
+                    commands[0].target_acceleration = 0.0;
+                    commands[1] = commands[0];
+                    RC_CHECK_STATUS(rc_race_set_commands(&race, commands, 2), RC_OK);
+                    for (step = 0; step < 40; ++step) {
+                        int seg;
+                        double s;
+                        double off;
+                        RC_CHECK_STATUS(rc_race_tick(&race), RC_OK);
+                        RC_CHECK(rc_contact_max_depth(pair, race.state, 2, &track) <=
+                                 RC_CONTACT_DEPTH_MAX);
+                        RC_CHECK_STATUS(
+                            rc_track_locate(&track, race.state[0].x, race.state[0].y, &seg, &s, &off),
+                            RC_OK);
+                        RC_CHECK_STATUS(
+                            rc_track_locate(&track, race.state[1].x, race.state[1].y, &seg, &s, &off),
+                            RC_OK);
                     }
                 }
             }
         }
     }
-
     {
         const char *paths[2] = {"tracks/oval.json", "tracks/course.json"};
         int counts[4] = {1, 2, 4, 8};
         int pi;
         int ci;
+        int seed_i;
         double worst = 0.0;
         int max_rounds = 0;
         int max_passes = 0;
         uint64_t race_seed = 0xA11CEB12ULL;
-        rc_rng_seed(race_seed);
         for (pi = 0; pi < 2; ++pi) {
             static rc_track race_track;
             RC_CHECK(rc_fixture_load_track(paths[pi], &race_track));
             for (ci = 0; ci < 4; ++ci) {
+              for (seed_i = 0; seed_i < 5; ++seed_i) {
                 rc_race race;
                 rc_vehicle_params params[RC_MAX_CARS];
                 rc_vehicle_state states[RC_MAX_CARS];
@@ -525,6 +608,8 @@ int main(void)
                 int step;
                 int placed = 0;
                 int attempt;
+                uint64_t one_seed = race_seed ^ (uint64_t)(1 + pi * 40 + ci * 5 + seed_i);
+                rc_rng_seed(one_seed);
                 RC_CHECK_STATUS(rc_contact_defaults(&race_contact), RC_OK);
                 for (attempt = 0; attempt < 200 && !placed; ++attempt) {
                     for (i = 0; i < n; ++i) {
@@ -547,11 +632,18 @@ int main(void)
                              RC_OK;
                 }
                 if (!placed) {
-                    rc_fail_seed("race place", race_seed, pi * 4 + ci);
+                    rc_fail_seed("race place", one_seed, pi * 4 + ci);
                     return 1;
                 }
                 RC_CHECK_STATUS(rc_race_set_commands(&race, commands, n), RC_OK);
-                for (step = 0; step < 600; ++step) {
+                for (step = 0; step < 3000; ++step) {
+                    if (step > 0 && (step % 200) == 0) {
+                        for (i = 0; i < n; ++i) {
+                            commands[i].target_steering_angle = rc_rng_span(-0.12, 0.12);
+                            commands[i].target_acceleration = rc_rng_span(-1.0, 4.0);
+                        }
+                        RC_CHECK_STATUS(rc_race_set_commands(&race, commands, n), RC_OK);
+                    }
                     rc_vehicle_state staged[RC_MAX_CARS];
                     double depth;
                     double e0;
@@ -577,7 +669,7 @@ int main(void)
                     if (passes > max_passes) {
                         max_passes = passes;
                     }
-                    RC_CHECK_STATUS(rc_race_tick(&race), RC_OK);
+                    RC_CHECK(rc_commit_solved(&race, staged, n));
                     depth = rc_contact_max_depth(params, race.state, n, &race_track);
                     if (depth > worst) {
                         worst = depth;
@@ -595,6 +687,7 @@ int main(void)
                         }
                     }
                 }
+              }
             }
         }
         printf("LARGEST_DEPTH %a\n", worst);
@@ -603,6 +696,13 @@ int main(void)
     }
 
     {
+        int pile_i;
+        int max_rounds = 0;
+        int max_passes = 0;
+        double worst = 0.0;
+        uint64_t pile_seed = 0xBEEF24ULL;
+        RC_CHECK_STATUS(rc_contact_defaults(&contact), RC_OK);
+        for (pile_i = 0; pile_i < 20; ++pile_i) {
         rc_race race;
         rc_vehicle_params params[8];
         rc_vehicle_state states[8];
@@ -610,29 +710,34 @@ int main(void)
         rc_contact_params pile;
         int i;
         int step;
-        int max_rounds = 0;
-        int max_passes = 0;
-        double worst = 0.0;
-        uint64_t pile_seed = 0xBEEF24ULL;
-        rc_rng_seed(pile_seed);
+        int placed = 0;
+        int attempt;
+        uint64_t one_seed = pile_seed ^ (uint64_t)(pile_i + 1);
+        rc_rng_seed(one_seed);
         RC_CHECK_STATUS(rc_contact_defaults(&pile), RC_OK);
-        for (i = 0; i < 8; ++i) {
-            double angle = (double)i * 0.7853981633974483;
-            RC_CHECK_STATUS(rc_preset_default(&params[i]), RC_OK);
-            params[i].mass *= 0.2 + 4.8 * ((double)i / 7.0);
-            params[i].yaw_inertia *= 0.2 + 4.8 * ((double)(7 - i) / 7.0);
-            states[i] = rc_fixture_pose(4.0 + 0.92 * cos(angle), 0.92 * sin(angle),
-                                        angle + 3.141592653589793);
-            states[i].vx = 4.0 + 20.0 * ((double)i / 7.0);
-            commands[i].target_steering_angle = 0.0;
-            commands[i].target_acceleration = 0.0;
+        for (attempt = 0; attempt < 200 && !placed; ++attempt) {
+            double cx = 2.0 + rc_rng_span(0.0, 1.5);
+            double cy = rc_rng_span(-0.15, 0.15);
+            for (i = 0; i < 8; ++i) {
+                double angle = (double)i * 0.7853981633974483 + rc_rng_span(-0.1, 0.1);
+                double radius = 0.88 + rc_rng_span(0.0, 0.08);
+                RC_CHECK_STATUS(rc_preset_default(&params[i]), RC_OK);
+                params[i].mass *= 0.2 + 4.8 * rc_rng_span(0.0, 1.0);
+                params[i].yaw_inertia *= 0.2 + 4.8 * rc_rng_span(0.0, 1.0);
+                states[i] = rc_fixture_pose(cx + radius * cos(angle), cy + radius * sin(angle),
+                                            angle + 3.141592653589793);
+                states[i].vx = 4.0 + 20.0 * rc_rng_span(0.0, 1.0);
+                commands[i].target_steering_angle = 0.0;
+                commands[i].target_acceleration = 0.0;
+            }
+            placed = rc_race_init(&race, params, 8, states, 8, &track, &pile) == RC_OK;
         }
-        if (rc_race_init(&race, params, 8, states, 8, &track, &pile) != RC_OK) {
-            rc_fail_seed("pile init", pile_seed, 0);
+        if (!placed) {
+            rc_fail_seed("pile init", one_seed, pile_i);
             return 1;
         }
         RC_CHECK_STATUS(rc_race_set_commands(&race, commands, 8), RC_OK);
-        for (step = 0; step < 160; ++step) {
+        for (step = 0; step < 1000; ++step) {
             rc_vehicle_state before[8];
             int rounds = 0;
             int passes = 0;
@@ -651,7 +756,7 @@ int main(void)
                 rc_fail_seed("pile energy", pile_seed, step);
                 return 1;
             }
-            RC_CHECK_STATUS(rc_race_tick(&race), RC_OK);
+            RC_CHECK(rc_commit_solved(&race, before, 8));
             if (rounds > max_rounds) {
                 max_rounds = rounds;
             }
@@ -673,8 +778,159 @@ int main(void)
                 }
             }
         }
+        }
         printf("PILE_DEPTH %a ROUNDS %d PASSES %d\n", worst, max_rounds, max_passes);
         RC_CHECK(worst > 0.0);
+    }
+
+    {
+        rc_race together;
+        rc_race alone;
+        rc_vehicle_params params[3];
+        rc_vehicle_state states[3];
+        rc_vehicle_state solo;
+        rc_command commands[3];
+        rc_command solo_command;
+        int i;
+        int step;
+        for (i = 0; i < 3; ++i) {
+            RC_CHECK_STATUS(rc_preset_default(&params[i]), RC_OK);
+        }
+        RC_CHECK_STATUS(rc_contact_defaults(&contact), RC_OK);
+        states[0] = rc_fixture_pose(2.0, 0.0, 0.0);
+        states[1] = rc_fixture_pose(2.0 + params[0].length + 0.04, 0.0, 3.141592653589793);
+        states[0].vx = 4.0;
+        states[1].vx = 4.0;
+        states[2] = rc_place_on_track(&track, 50, 0.0, 0.0);
+        states[2].vx = 3.0;
+        solo = states[2];
+        RC_CHECK_STATUS(rc_race_init(&together, params, 3, states, 3, &track, &contact), RC_OK);
+        RC_CHECK_STATUS(rc_race_init(&alone, &params[2], 1, &solo, 1, &track, &contact), RC_OK);
+        for (i = 0; i < 3; ++i) {
+            commands[i].target_steering_angle = 0.05;
+            commands[i].target_acceleration = 0.5;
+        }
+        solo_command = commands[2];
+        RC_CHECK_STATUS(rc_race_set_commands(&together, commands, 3), RC_OK);
+        RC_CHECK_STATUS(rc_race_set_commands(&alone, &solo_command, 1), RC_OK);
+        for (step = 0; step < 80; ++step) {
+            RC_CHECK_STATUS(rc_race_tick(&together), RC_OK);
+            RC_CHECK_STATUS(rc_race_tick(&alone), RC_OK);
+            if (together.state[2].x != alone.state[0].x || together.state[2].y != alone.state[0].y ||
+                together.state[2].yaw != alone.state[0].yaw ||
+                together.state[2].vx != alone.state[0].vx ||
+                together.state[2].vy != alone.state[0].vy ||
+                together.state[2].yaw_rate != alone.state[0].yaw_rate ||
+                together.state[2].steering_angle != alone.state[0].steering_angle) {
+                fprintf(stderr, "alone car diverged at step %d\n", step);
+                return 1;
+            }
+        }
+        RC_CHECK(together.state[0].x != states[0].x);
+    }
+
+    {
+        static rc_track_point pts[8];
+        static rc_track corner;
+        int lines[1] = {0};
+        rc_vehicle_params params;
+        int i;
+        int checked = 0;
+        int mismatch = 0;
+        pts[0] = (rc_track_point){0.0, 0.0, 1.0, 1.0};
+        pts[1] = (rc_track_point){4.0, 0.0, 1.0, 1.0};
+        pts[2] = (rc_track_point){8.0, 0.0, 1.0, 1.0};
+        pts[3] = (rc_track_point){8.0, 4.0, 1.0, 1.0};
+        pts[4] = (rc_track_point){8.0, 8.0, 1.0, 1.0};
+        pts[5] = (rc_track_point){4.0, 8.0, 1.0, 1.0};
+        pts[6] = (rc_track_point){0.0, 8.0, 1.0, 1.0};
+        pts[7] = (rc_track_point){0.0, 4.0, 1.0, 1.0};
+        RC_CHECK_STATUS(rc_track_build(&corner, pts, 8, lines, 1), RC_OK);
+        RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
+        params.width = 0.15;
+        params.length = 0.20;
+        params.lf = 0.08;
+        params.lr = 0.08;
+        for (i = 0; i < 2; ++i) {
+            int sample;
+            if (i == 1) {
+                pts[0] = (rc_track_point){0.0, 0.0, 0.6, 0.6};
+                pts[1] = (rc_track_point){4.0, 0.0, 0.6, 0.6};
+                pts[2] = (rc_track_point){8.0, 0.0, 0.6, 0.6};
+                pts[3] = (rc_track_point){6.0, 2.0, 0.6, 0.6};
+                pts[4] = (rc_track_point){4.0, 4.0, 0.6, 0.6};
+                pts[5] = (rc_track_point){2.0, 2.0, 0.6, 0.6};
+                pts[6] = (rc_track_point){0.0, 3.0, 0.6, 0.6};
+                pts[7] = (rc_track_point){0.0, 1.5, 0.6, 0.6};
+                RC_CHECK_STATUS(rc_track_build(&corner, pts, 8, lines, 1), RC_OK);
+            }
+            rc_rng_seed(seed ^ 0xC0A4EULL ^ (uint64_t)i);
+            mismatch = 0;
+            checked = 0;
+            for (sample = 0; sample < 4000; ++sample) {
+                int idx = (int)(rc_rng_next() % 8u);
+                int next = (idx + 1) % 8;
+                int wall_side = (rc_rng_next() & 1u) ? 0 : 1;
+                double t = rc_rng_span(0.25, 0.75);
+                double outward = (rc_rng_next() & 1u) ? 0.02 : -0.02;
+                double ax;
+                double ay;
+                double bx;
+                double by;
+                double dx;
+                double dy;
+                double len;
+                double nx;
+                double ny;
+                double x;
+                double y;
+                int seg;
+                double s;
+                double off;
+                int on_track;
+                rc_vehicle_state state;
+                rc_body body;
+                rc_manifold wall[8];
+                int hit;
+                if (wall_side == 0) {
+                    ax = corner.left_x[idx];
+                    ay = corner.left_y[idx];
+                    bx = corner.left_x[next];
+                    by = corner.left_y[next];
+                } else {
+                    ax = corner.right_x[idx];
+                    ay = corner.right_y[idx];
+                    bx = corner.right_x[next];
+                    by = corner.right_y[next];
+                }
+                dx = bx - ax;
+                dy = by - ay;
+                len = hypot(dx, dy);
+                nx = -dy / len;
+                ny = dx / len;
+                if (wall_side == 1) {
+                    nx = -nx;
+                    ny = -ny;
+                }
+                x = ax + t * dx + outward * nx;
+                y = ay + t * dy + outward * ny;
+                on_track = rc_track_locate(&corner, x, y, &seg, &s, &off) == RC_OK;
+                memset(&state, 0, sizeof(state));
+                state.x = x - 0.5 * params.width * nx;
+                state.y = y - 0.5 * params.width * ny;
+                state.yaw = atan2(ny, nx) - 1.5707963267948966;
+                rc_body_build(&params, &state, &body);
+                hit = rc_detect_car_wall(&corner, &body, 1, wall, 8) > 0;
+                checked += 1;
+                if ((outward > 0.0 && on_track) || (outward < 0.0 && !on_track) ||
+                    (outward > 0.0 && !hit) || (outward < 0.0 && hit)) {
+                    mismatch += 1;
+                }
+            }
+            RC_CHECK(checked == 4000);
+            RC_CHECK(mismatch == 0);
+        }
+        printf("corner side checks 8000\n");
     }
 
     return rc_test_end();

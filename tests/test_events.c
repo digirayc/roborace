@@ -39,7 +39,9 @@ int main(void)
     RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
     RC_CHECK_STATUS(rc_contact_defaults(&contact), RC_OK);
 
-    /* constant-speed crossing */
+    /* constant-speed crossing, with lf clearly different from lr */
+    params.lf = 0.24;
+    params.lr = 0.10;
     state = rc_fixture_pose(4.2, 0.0, 0.0);
     state.vx = 5.0;
     RC_CHECK_STATUS(rc_race_init(&race, &params, 1, &state, 1, &track, &contact), RC_OK);
@@ -50,28 +52,61 @@ int main(void)
     start_side = rc_side_of_line(&track, 0, front_x, front_y);
     {
         double start_front = front_x;
-    for (step = 0; step < 8; ++step) {
-        int i;
-        double before_x = race.front_x[0];
-        RC_CHECK_STATUS(rc_race_step(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &event_count),
-                        RC_OK);
-        for (i = 0; i < event_count; ++i) {
-            if (events[i].type == RC_EVENT_LINE_CROSSED) {
-                double travelled = 5.0 - start_front;
-                double time = travelled / 5.0;
-                double event_time = ((double)events[i].tick + events[i].fraction) * RC_PHYSICS_DT;
-                RC_CHECK(events[i].direction == 1);
-                RC_CHECK(events[i].line == 0);
-                RC_CHECK(events[i].car_a == 0);
-                RC_CHECK(fabs(event_time - time) < 1e-9);
-                RC_CHECK(fabs(events[i].x - 5.0) < 1e-9);
-                RC_CHECK(fabs(events[i].y) < 1e-9);
-                crossings += 1;
-                (void)before_x;
+        double front_dist = 0.5 * (params.lf - params.lr) + 0.5 * params.length;
+        RC_CHECK(fabs(front_dist - 0.36) < 1e-12);
+        for (step = 0; step < 8; ++step) {
+            int i;
+            RC_CHECK_STATUS(rc_race_step(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &event_count),
+                            RC_OK);
+            for (i = 0; i < event_count; ++i) {
+                if (events[i].type == RC_EVENT_LINE_CROSSED) {
+                    double travelled = 5.0 - start_front;
+                    double time = travelled / 5.0;
+                    double event_time = ((double)events[i].tick + events[i].fraction) * RC_PHYSICS_DT;
+                    RC_CHECK(events[i].direction == 1);
+                    RC_CHECK(events[i].line == 0);
+                    RC_CHECK(events[i].car_a == 0);
+                    RC_CHECK(fabs(event_time - time) < 1e-9);
+                    RC_CHECK(fabs(events[i].x - 5.0) < 1e-9);
+                    RC_CHECK(fabs(events[i].y) < 1e-9);
+                    crossings += 1;
+                }
             }
         }
+        RC_CHECK(crossings == 1);
     }
-    RC_CHECK(crossings == 1);
+
+    /* Front point crosses the line extension outside the walls. */
+    {
+        int n = 0;
+        int i;
+        int line_hits = 0;
+        double x1;
+        double y1;
+        double t;
+        double hy;
+        RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
+        state = rc_fixture_pose(5.0 - (0.5 * (params.lf - params.lr) + 0.5 * params.length) - 0.004,
+                                0.0, 0.0);
+        state.vx = 12.0;
+        RC_CHECK_STATUS(rc_race_init(&race, &params, 1, &state, 1, &track, &contact), RC_OK);
+        command.target_steering_angle = 0.0;
+        command.target_acceleration = 0.0;
+        RC_CHECK_STATUS(rc_race_set_commands(&race, &command, 1), RC_OK);
+        race.front_x[0] = 4.9992;
+        race.front_y[0] = 1.50;
+        RC_CHECK_STATUS(rc_race_tick_events(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &n), RC_OK);
+        rc_front_middle(&params, &race.state[0], &x1, &y1);
+        RC_CHECK(race.front_x[0] >= 5.0);
+        t = (5.0 - 4.9992) / (x1 - 4.9992);
+        hy = 1.50 + t * (y1 - 1.50);
+        RC_CHECK(hy > track.point[track.line[0]].left + RC_CONTACT_DEPTH_MAX);
+        for (i = 0; i < n; ++i) {
+            if (events[i].type == RC_EVENT_LINE_CROSSED) {
+                line_hits += 1;
+            }
+        }
+        RC_CHECK(line_hits == 0);
     }
 
     /* back and forth over the line */
@@ -116,54 +151,106 @@ int main(void)
     RC_CHECK(crossings >= 2);
     RC_CHECK(sum == (end_side - start_side) / 2);
 
-    /* frontal impact impulse */
+    /* flat impacts: nose to nose, side to side, side to wall */
     {
-        rc_vehicle_params pair[2];
-        rc_vehicle_state states[2];
-        rc_command commands[2];
-        rc_contact_params hit;
-        int tick;
-        int found = 0;
-        pair[0] = params;
-        pair[1] = params;
-        states[0] = rc_fixture_pose(2.0, 0.0, 0.0);
-        states[1] = rc_fixture_pose(2.0 + params.length + 0.002, 0.0, 3.141592653589793);
-        states[0].vx = 3.0;
-        states[1].vx = 3.0;
-        RC_CHECK_STATUS(rc_contact_defaults(&hit), RC_OK);
-        hit.car_friction = 0.0;
-        hit.car_restitution = 0.0;
-        RC_CHECK_STATUS(rc_race_init(&race, pair, 2, states, 2, &track, &hit), RC_OK);
-        commands[0].target_steering_angle = 0.0;
-        commands[0].target_acceleration = 0.0;
-        commands[1] = commands[0];
-        RC_CHECK_STATUS(rc_race_set_commands(&race, commands, 2), RC_OK);
-        for (tick = 0; tick < 20 && !found; ++tick) {
-            rc_vehicle_state before[2];
-            double expect;
-            int n = 0;
-            before[0] = race.state[0];
-            before[1] = race.state[1];
-            RC_CHECK_STATUS(rc_vehicle_step(&pair[0], &commands[0], &before[0]), RC_OK);
-            RC_CHECK_STATUS(rc_vehicle_step(&pair[1], &commands[1], &before[1]), RC_OK);
-            expect = 0.5 * params.mass * (before[0].vx + before[1].vx);
-            RC_CHECK_STATUS(rc_race_tick_events(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &n),
-                            RC_OK);
-            if (n > 0 && events[0].type == RC_EVENT_CAR_CONTACT) {
-                RC_CHECK(events[0].car_a == 0);
-                RC_CHECK(events[0].car_b == 1);
-                RC_CHECK(events[0].fraction == 1.0);
-                RC_CHECK(events[0].wall_side == 0);
-                RC_CHECK(events[0].line == 0);
-                RC_CHECK(events[0].direction == 0);
-                RC_CHECK(events[0].tick == tick);
-                RC_CHECK(fabs(events[0].impulse - expect) <= params.mass * RC_APPROACH_STOP);
-                found = 1;
+        const double rests[4] = {0.0, 0.2, 0.6, 1.0};
+        int kind;
+        int ri;
+        RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
+        printf("flat impact table\n");
+        for (kind = 0; kind < 3; ++kind) {
+            for (ri = 0; ri < 4; ++ri) {
+                rc_vehicle_params pair[2];
+                rc_vehicle_state states[2];
+                rc_command commands[2];
+                rc_contact_params hit;
+                int tick;
+                int found = 0;
+                int cars = (kind == 2) ? 1 : 2;
+                pair[0] = params;
+                pair[1] = params;
+                RC_CHECK_STATUS(rc_contact_defaults(&hit), RC_OK);
+                hit.car_friction = 0.0;
+                hit.wall_friction = 0.0;
+                hit.car_restitution = rests[ri];
+                hit.wall_restitution = rests[ri];
+                if (kind == 0) {
+                    states[0] = rc_fixture_pose(2.0, 0.0, 0.0);
+                    states[1] = rc_fixture_pose(2.0 + params.length + 0.004, 0.0, 3.141592653589793);
+                    states[0].vx = 3.0;
+                    states[1].vx = 3.0;
+                } else if (kind == 1) {
+                    states[0] = rc_fixture_pose(2.0, -0.5 * (params.width + 0.004), 0.0);
+                    states[1] = rc_fixture_pose(2.0, 0.5 * (params.width + 0.004), 0.0);
+                    states[0].vy = 2.0;
+                    states[1].vy = -2.0;
+                } else {
+                    states[0] = rc_fixture_pose(2.0, track.point[8].left - 0.5 * params.width - 0.004,
+                                                0.0);
+                    states[0].vy = 2.0;
+                }
+                RC_CHECK_STATUS(rc_race_init(&race, pair, cars, states, cars, &track, &hit), RC_OK);
+                commands[0].target_steering_angle = 0.0;
+                commands[0].target_acceleration = 0.0;
+                commands[1] = commands[0];
+                RC_CHECK_STATUS(rc_race_set_commands(&race, commands, cars), RC_OK);
+                for (tick = 0; tick < 30 && !found; ++tick) {
+                    rc_vehicle_state before[2];
+                    double approach;
+                    double sep;
+                    double expect_j;
+                    double impulse = 0.0;
+                    int n = 0;
+                    int i;
+                    before[0] = race.state[0];
+                    RC_CHECK_STATUS(rc_vehicle_step(&pair[0], &commands[0], &before[0]), RC_OK);
+                    if (cars == 2) {
+                        before[1] = race.state[1];
+                        RC_CHECK_STATUS(rc_vehicle_step(&pair[1], &commands[1], &before[1]), RC_OK);
+                    }
+                    if (kind == 0) {
+                        approach = before[0].vx + before[1].vx;
+                    } else if (kind == 1) {
+                        approach = before[0].vy - before[1].vy;
+                    } else {
+                        approach = before[0].vy;
+                    }
+                    RC_CHECK_STATUS(rc_race_tick_events(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &n),
+                                    RC_OK);
+                    for (i = 0; i < n; ++i) {
+                        if ((kind < 2 && events[i].type == RC_EVENT_CAR_CONTACT) ||
+                            (kind == 2 && events[i].type == RC_EVENT_WALL_CONTACT)) {
+                            impulse += events[i].impulse;
+                            found = 1;
+                        }
+                    }
+                    if (!found) {
+                        continue;
+                    }
+                    if (kind == 0) {
+                        sep = -(race.state[0].vx + race.state[1].vx);
+                        expect_j = 0.5 * (1.0 + rests[ri]) * params.mass * approach;
+                    } else if (kind == 1) {
+                        sep = race.state[1].vy - race.state[0].vy;
+                        expect_j = 0.5 * (1.0 + rests[ri]) * params.mass * approach;
+                    } else {
+                        sep = -race.state[0].vy;
+                        expect_j = (1.0 + rests[ri]) * params.mass * approach;
+                    }
+                    printf("kind %d e %.1f approach %.6f sep %.6f ratio %.6f impulse %.6f expect %.6f\n",
+                           kind, rests[ri], approach, sep, (approach > 0.0) ? sep / approach : 0.0,
+                           impulse, expect_j);
+                    RC_CHECK(approach > 0.1);
+                    if (rests[ri] == 0.0) {
+                        RC_CHECK(fabs(sep) <= 1e-4 * approach);
+                    } else {
+                        RC_CHECK(fabs(sep - rests[ri] * approach) <= 1e-4 * rests[ri] * approach);
+                    }
+                    RC_CHECK(fabs(impulse - expect_j) <= 1e-4 * expect_j + params.mass * RC_APPROACH_STOP);
+                }
+                RC_CHECK(found);
             }
         }
-        RC_CHECK(found);
-        RC_CHECK(fabs(race.state[0].vx) < 1e-6);
-        RC_CHECK(fabs(race.state[1].vx) < 1e-6);
     }
 
     {

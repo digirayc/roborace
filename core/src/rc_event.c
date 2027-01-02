@@ -5,7 +5,7 @@
 
 void rc_front_middle(const rc_vehicle_params *params,
                      const rc_vehicle_state *state,
-                     double *x, /* NOLINT(bugprone-easily-swappable-parameters) */
+                     double *x,
                      double *y)
 {
     double dist = 0.5 * (params->lf - params->lr) + 0.5 * params->length;
@@ -15,7 +15,7 @@ void rc_front_middle(const rc_vehicle_params *params,
 
 static void rc_event_clear(rc_event *event)
 {
-    memset(event, 0, sizeof(*event)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
+    memset(event, 0, sizeof(*event)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling): clears one event of known size; Annex K is unavailable */
 }
 
 static int rc_push_event(rc_event *events, int event_cap, int *count, const rc_event *event)
@@ -113,26 +113,21 @@ static int rc_emit_contacts(const rc_impulse_log *log,
 }
 
 static int rc_line_cross(const rc_track *track,
-                         int line_index, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double x0, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double y0, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double x1, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double y1, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double *fraction_out, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double *x_out, /* NOLINT(bugprone-easily-swappable-parameters) */
-                         double *y_out, /* NOLINT(bugprone-easily-swappable-parameters) */
+                         int line_index,
+                         rc_vec2 from,
+                         rc_vec2 to,
+                         double *fraction_out,
+                         rc_vec2 *hit_out,
                          int *direction_out)
 {
     int point = track->line[line_index];
-    double dirx = track->dir_x[point];
-    double diry = track->dir_y[point];
-    double side0 = rc_dot(x0 - track->point[point].x, y0 - track->point[point].y, dirx, diry);
-    double side1 = rc_dot(x1 - track->point[point].x, y1 - track->point[point].y, dirx, diry);
+    rc_vec2 dir = rc_vec(track->dir_x[point], track->dir_y[point]);
+    rc_vec2 origin = rc_vec(track->point[point].x, track->point[point].y);
+    double side0 = rc_vec_dot(rc_vec_sub(from, origin), dir);
+    double side1 = rc_vec_dot(rc_vec_sub(to, origin), dir);
     double t;
-    double cx;
-    double cy;
-    double lx;
-    double ly;
+    rc_vec2 hit;
+    rc_vec2 across;
     double len;
     double u;
     int direction;
@@ -155,21 +150,20 @@ static int rc_line_cross(const rc_track *track,
     if (t > 1.0) {
         t = 1.0;
     }
-    cx = x0 + t * (x1 - x0);
-    cy = y0 + t * (y1 - y0);
-    lx = track->left_x[point] - track->right_x[point];
-    ly = track->left_y[point] - track->right_y[point];
-    len = rc_hypot(lx, ly);
+    hit = rc_vec_add(from, rc_vec_scale(rc_vec_sub(to, from), t));
+    across = rc_vec(track->left_x[point] - track->right_x[point],
+                    track->left_y[point] - track->right_y[point]);
+    len = rc_vec_len(across);
     if (!(len > 0.0)) {
         return 0;
     }
-    u = rc_dot(cx - track->right_x[point], cy - track->right_y[point], lx / len, ly / len);
+    u = rc_vec_dot(rc_vec_sub(hit, rc_vec(track->right_x[point], track->right_y[point])),
+                   rc_vec_scale(across, 1.0 / len));
     if (u < -RC_CONTACT_DEPTH_MAX || u > len + RC_CONTACT_DEPTH_MAX) {
         return 0;
     }
     *fraction_out = t;
-    *x_out = cx;
-    *y_out = cy;
+    *hit_out = hit;
     *direction_out = direction;
     return 1;
 }
@@ -189,11 +183,10 @@ static int rc_emit_lines(const rc_race *race,
         rc_front_middle(&race->params[car], &after[car], &x1, &y1);
         for (line = 0; line < race->track->line_count; ++line) {
             double fraction;
-            double cx;
-            double cy;
+            rc_vec2 hit;
             int direction;
-            if (rc_line_cross(race->track, line, race->front_x[car], race->front_y[car], x1, y1,
-                              &fraction, &cx, &cy, &direction)) {
+            if (rc_line_cross(race->track, line, rc_vec(race->front_x[car], race->front_y[car]),
+                              rc_vec(x1, y1), &fraction, &hit, &direction)) {
                 rc_event event;
                 rc_event_clear(&event);
                 event.type = RC_EVENT_LINE_CROSSED;
@@ -202,8 +195,8 @@ static int rc_emit_lines(const rc_race *race,
                 event.car_a = car;
                 event.line = line;
                 event.direction = direction;
-                event.x = cx;
-                event.y = cy;
+                event.x = hit.x;
+                event.y = hit.y;
                 if (!rc_push_event(events, event_cap, count, &event)) {
                     return 0;
                 }
@@ -218,8 +211,6 @@ rc_status rc_race_tick_events(rc_race *race, rc_event *events, int event_cap, in
     rc_vehicle_state staged[RC_MAX_CARS];
     rc_impulse_log log;
     int car;
-    int rounds = 0;
-    int passes = 0;
     int tick = race->tick;
     int produced = 0;
 
@@ -238,9 +229,7 @@ rc_status rc_race_tick_events(rc_race *race, rc_event *events, int event_cap, in
             }
         }
     }
-    rc_contact_solve_velocity(race->params, staged, race->car_count, race->track, &race->contact,
-                              &rounds, &log);
-    rc_contact_solve_position(race->params, staged, race->car_count, race->track, &passes);
+    rc_contact_resolve(race->params, staged, race->car_count, race->track, &race->contact, &log);
     for (car = 0; car < race->car_count; ++car) {
         if (!rc_state_finite(&staged[car])) {
             return RC_ERR_STATE;
@@ -265,8 +254,6 @@ rc_status rc_race_tick_events(rc_race *race, rc_event *events, int event_cap, in
     if (event_count != NULL) {
         *event_count = produced;
     }
-    (void)rounds;
-    (void)passes;
     return RC_OK;
 }
 

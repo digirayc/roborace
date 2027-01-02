@@ -3,11 +3,41 @@
 
 #include "yyjson.h"
 
+#include <limits.h>
+#include <stdint.h>
 #include <string.h>
 
-static int rc_key_eq(yyjson_val *key, const char *name)
+static int rc_str_eq(yyjson_val *val, const char *name)
 {
-    return yyjson_is_str(key) && strcmp(yyjson_get_str(key), name) == 0;
+    size_t n = strlen(name);
+    return yyjson_is_str(val) && yyjson_get_len(val) == n &&
+           memcmp(yyjson_get_str(val), name, n) == 0;
+}
+
+static int rc_json_space(char c)
+{
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+static int rc_read_line_index(yyjson_val *val, int *out)
+{
+    if (yyjson_is_uint(val)) {
+        uint64_t u = yyjson_get_uint(val);
+        if (u > (uint64_t)INT_MAX) {
+            return 0;
+        }
+        *out = (int)u;
+        return 1;
+    }
+    if (yyjson_is_sint(val)) {
+        int64_t s = yyjson_get_sint(val);
+        if (s < (int64_t)INT_MIN || s > (int64_t)INT_MAX) {
+            return 0;
+        }
+        *out = (int)s;
+        return 1;
+    }
+    return 0;
 }
 
 static rc_status rc_read_number(yyjson_val *val, double *out)
@@ -59,6 +89,7 @@ rc_status rc_track_json_read(const char *buf,
     const char *name_str;
     size_t name_len;
     size_t read_size;
+    size_t tail;
 
     if (buf == NULL || name == NULL || points == NULL || point_count == NULL || lines == NULL ||
         line_count == NULL) {
@@ -76,9 +107,15 @@ rc_status rc_track_json_read(const char *buf,
         return RC_ERR_TRACK;
     }
     read_size = yyjson_doc_get_read_size(doc);
-    if (read_size != len) {
+    if (read_size > len) {
         yyjson_doc_free(doc);
         return RC_ERR_TRACK;
+    }
+    for (tail = read_size; tail < len; ++tail) {
+        if (!rc_json_space(buf[tail])) {
+            yyjson_doc_free(doc);
+            return RC_ERR_TRACK;
+        }
     }
 
     root = yyjson_doc_get_root(doc);
@@ -90,35 +127,35 @@ rc_status rc_track_json_read(const char *buf,
     yyjson_obj_iter_init(root, &iter);
     while ((key = yyjson_obj_iter_next(&iter)) != NULL) {
         val = yyjson_obj_iter_get_val(key);
-        if (rc_key_eq(key, "format")) {
+        if (rc_str_eq(key, "format")) {
             if (seen_format) {
                 yyjson_doc_free(doc);
                 return RC_ERR_TRACK;
             }
             seen_format = 1;
             format_v = val;
-        } else if (rc_key_eq(key, "version")) {
+        } else if (rc_str_eq(key, "version")) {
             if (seen_version) {
                 yyjson_doc_free(doc);
                 return RC_ERR_TRACK;
             }
             seen_version = 1;
             version_v = val;
-        } else if (rc_key_eq(key, "name")) {
+        } else if (rc_str_eq(key, "name")) {
             if (seen_name) {
                 yyjson_doc_free(doc);
                 return RC_ERR_TRACK;
             }
             seen_name = 1;
             name_v = val;
-        } else if (rc_key_eq(key, "points")) {
+        } else if (rc_str_eq(key, "points")) {
             if (seen_points) {
                 yyjson_doc_free(doc);
                 return RC_ERR_TRACK;
             }
             seen_points = 1;
             points_v = val;
-        } else if (rc_key_eq(key, "lines")) {
+        } else if (rc_str_eq(key, "lines")) {
             if (seen_lines) {
                 yyjson_doc_free(doc);
                 return RC_ERR_TRACK;
@@ -134,7 +171,7 @@ rc_status rc_track_json_read(const char *buf,
         yyjson_doc_free(doc);
         return RC_ERR_TRACK;
     }
-    if (!yyjson_is_str(format_v) || strcmp(yyjson_get_str(format_v), "race-track") != 0) {
+    if (!rc_str_eq(format_v, "race-track")) {
         yyjson_doc_free(doc);
         return RC_ERR_TRACK;
     }
@@ -180,7 +217,8 @@ rc_status rc_track_json_read(const char *buf,
     }
     for (i = 0; i < nlines; ++i) {
         yyjson_val *item = yyjson_arr_get(lines_v, i);
-        if (!yyjson_is_int(item)) {
+        int index = 0;
+        if (!rc_read_line_index(item, &index)) {
             yyjson_doc_free(doc);
             return RC_ERR_TRACK;
         }
@@ -196,10 +234,12 @@ rc_status rc_track_json_read(const char *buf,
         points[i] = point;
     }
     for (i = 0; i < nlines; ++i) {
-        lines[i] = (int)yyjson_get_sint(yyjson_arr_get(lines_v, i));
+        int index = 0;
+        (void)rc_read_line_index(yyjson_arr_get(lines_v, i), &index);
+        lines[i] = index;
     }
 
-    memcpy(name, name_str, name_len); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
+    memcpy(name, name_str, name_len); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling): copies a bounded name into caller storage; Annex K is unavailable */
     name[name_len] = '\0';
     *point_count = (int)npoints;
     *line_count = (int)nlines;

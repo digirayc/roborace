@@ -29,10 +29,11 @@ enum {
 #define RC_CONTACT_DEPTH_MAX 0.010
 #define RC_RESTITUTION_SPEED 0.1
 #define RC_VEL_SOLVE_MAX 1024
-#define RC_POS_SOLVE_MAX 512
+#define RC_POS_SOLVE_MAX 1024
 #define RC_APPROACH_STOP 1.0e-6
 #define RC_APPROACH_TIE 1.0e-12
 #define RC_WALL_COSINE_MIN 0.5
+#define RC_TRACK_GROUP 16
 
 typedef enum rc_status {
     RC_OK = 0,
@@ -50,7 +51,8 @@ typedef enum rc_status {
 enum {
     RC_TRACK_MIN_POINTS = 8,
     RC_TRACK_MAX_POINTS = 4096,
-    RC_TRACK_MAX_LINES = 16
+    RC_TRACK_MAX_LINES = 16,
+    RC_TRACK_MAX_GROUPS = 512
 };
 
 #define RC_TRACK_COORD_MAX 10000.0
@@ -119,14 +121,27 @@ typedef struct rc_track_point {
 } rc_track_point;
 
 /*
+ * Axis-aligned box of one group of neighbouring wall segments.
+ */
+typedef struct rc_wall_box {
+    double min_x;
+    double min_y;
+    double max_x;
+    double max_y;
+} rc_wall_box;
+
+/*
  * Built track storage. The caller owns it. rc_track_build fills it.
  * A race only reads the track: it must outlive every race that uses it and
- * must not change while those races run. On error, rc_track_build leaves
- * the storage unchanged.
+ * must not change while those races run.
+ *
+ * On error, rc_track_build may change the storage and then sets point_count
+ * to 0, so that rc_race_init and rc_track_locate reject it.
  */
 typedef struct rc_track {
     int point_count;
     int line_count;
+    int group_count;
     double length;
     rc_track_point point[RC_TRACK_MAX_POINTS];
     int line[RC_TRACK_MAX_LINES];
@@ -140,6 +155,14 @@ typedef struct rc_track {
     double nrm_y[RC_TRACK_MAX_POINTS];
     double seg_len[RC_TRACK_MAX_POINTS];
     double s[RC_TRACK_MAX_POINTS];
+    rc_wall_box left_box[RC_TRACK_MAX_GROUPS];
+    rc_wall_box right_box[RC_TRACK_MAX_GROUPS];
+    double left_dx[RC_TRACK_MAX_POINTS];
+    double left_dy[RC_TRACK_MAX_POINTS];
+    double left_len2[RC_TRACK_MAX_POINTS];
+    double right_dx[RC_TRACK_MAX_POINTS];
+    double right_dy[RC_TRACK_MAX_POINTS];
+    double right_len2[RC_TRACK_MAX_POINTS];
 } rc_track;
 
 typedef struct rc_contact_params {
@@ -242,9 +265,10 @@ RC_API RC_NODISCARD rc_status rc_race_set_commands(rc_race *race,
 
 /*
  * Advance 20 physics ticks. event_cap must be at least
- * RC_MAX_EVENTS_PER_DRIVER_STEP. On error the race, the event buffer and
- * *event_count are unchanged. The scratch race copy used inside the call is
- * not visible to the caller.
+ * RC_MAX_EVENTS_PER_DRIVER_STEP. Events are written into the caller's buffer.
+ * On error the race and *event_count are unchanged. The event buffer may
+ * change. The scratch race copy used inside the call is not visible to the
+ * caller.
  */
 RC_API RC_NODISCARD rc_status rc_race_step(rc_race *race,
                                           rc_event *events,

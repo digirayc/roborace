@@ -121,7 +121,6 @@ rc_status rc_race_set_commands(rc_race *race, const rc_command *commands, int co
 rc_status rc_race_step(rc_race *race, rc_event *events, int event_cap, int *event_count)
 {
     rc_race staged;
-    rc_event local[RC_MAX_EVENTS_PER_DRIVER_STEP];
     int step;
     int count = 0;
 
@@ -146,13 +145,12 @@ rc_status rc_race_step(rc_race *race, rc_event *events, int event_cap, int *even
 
     staged = *race;
     for (step = 0; step < RC_PHYSICS_STEPS_PER_DRIVER; ++step) {
-        rc_status st = rc_race_tick_events(&staged, local, RC_MAX_EVENTS_PER_DRIVER_STEP, &count);
+        rc_status st = rc_race_tick_events(&staged, events, event_cap, &count);
         if (st != RC_OK) {
             return st;
         }
     }
     *race = staged;
-    memcpy(events, local, (size_t)count * sizeof(rc_event)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
     *event_count = count;
     return RC_OK;
 }

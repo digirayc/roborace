@@ -27,7 +27,7 @@ uint64_t rc_double_bits(double x)
 {
     uint64_t bits = 0;
     /* memcpy is required for IEEE bit extraction. Annex K memcpy_s is not available here. */
-    memcpy(&bits, &x, sizeof(bits)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling) */
+    memcpy(&bits, &x, sizeof(bits)); /* NOLINT(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling): IEEE bit extract; Annex K is unavailable */
     return bits;
 }
 
@@ -42,41 +42,9 @@ double rc_clamp(double x, double lo, double hi)
     return x;
 }
 
-double rc_abs(double x)
-{
-    return (x < 0.0) ? -x : x;
-}
-
 double rc_hypot(double x, double y)
 {
     return rcm_sqrt(x * x + y * y);
-}
-
-double rc_dot(double ax, double ay, double bx, double by)
-{
-    return ax * bx + ay * by;
-}
-
-double rc_cross(double ax, double ay, double bx, double by)
-{
-    return ax * by - ay * bx;
-}
-
-int rc_next_index(int i, int n) /* NOLINT(bugprone-easily-swappable-parameters) */
-{
-    int j = i + 1;
-    if (j == n) {
-        return 0;
-    }
-    return j;
-}
-
-int rc_prev_index(int i, int n) /* NOLINT(bugprone-easily-swappable-parameters) */
-{
-    if (i == 0) {
-        return n - 1;
-    }
-    return i - 1;
 }
 
 static int rc_params_finite(const rc_vehicle_params *p)
