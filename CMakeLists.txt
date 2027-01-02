@@ -28,6 +28,11 @@ set(RC_WARN_FLAGS
     -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow
     -Wdouble-promotion -Wstrict-prototypes -Wmissing-prototypes -Wvla -Werror)
 
+# Unoptimised code makes MemorySanitizer many times slower.
+if(RC_SANITIZE_MEMORY)
+    add_compile_options(-O1)
+endif()
+
 add_library(race_core STATIC)
 set_target_properties(race_core PROPERTIES
     C_VISIBILITY_PRESET hidden
