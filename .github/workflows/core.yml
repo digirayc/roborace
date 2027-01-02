@@ -93,8 +93,8 @@ jobs:
           cmake --build build-fma --target test_fma_reject
           ./build-fma/test_fma_reject
 
-  sanitizers:
-    name: Sanitizers
+  asan:
+    name: AddressSanitizer
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
@@ -120,6 +120,24 @@ jobs:
           cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DRC_SANITIZE_ADDRESS=ON
           cmake --build build-asan
           ctest --test-dir build-asan --output-on-failure -j "$(nproc)"
+
+  msan:
+    name: MemorySanitizer
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned compilers
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y gcc-13 clang-18 ninja-build cmake locales
+          sudo locale-gen de_DE.UTF-8
+          locale -a | grep -Eiq '^de_DE\.utf-?8$'
 
       - name: MemorySanitizer
         run: |
@@ -215,7 +233,8 @@ jobs:
     needs:
       - trajectory
       - fma-negative
-      - sanitizers
+      - asan
+      - msan
       - static-analysis
       - coverage
     permissions:
@@ -226,13 +245,14 @@ jobs:
         env:
           TRAJECTORY: ${{ needs.trajectory.result }}
           FMA_NEGATIVE: ${{ needs.fma-negative.result }}
-          SANITIZERS: ${{ needs.sanitizers.result }}
+          ASAN: ${{ needs.asan.result }}
+          MSAN: ${{ needs.msan.result }}
           STATIC_ANALYSIS: ${{ needs.static-analysis.result }}
           COVERAGE: ${{ needs.coverage.result }}
         run: |
           set -euo pipefail
           fail=0
-          for result in "$TRAJECTORY" "$FMA_NEGATIVE" "$SANITIZERS" "$STATIC_ANALYSIS" "$COVERAGE"; do
+          for result in "$TRAJECTORY" "$FMA_NEGATIVE" "$ASAN" "$MSAN" "$STATIC_ANALYSIS" "$COVERAGE"; do
             echo "$result"
             if [ "$result" != success ]; then
               fail=1
