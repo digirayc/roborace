@@ -3,14 +3,10 @@
 
 #include "rcm_math.h"
 
-void rc_front_middle(const rc_vehicle_params *params,
-                     const rc_vehicle_state *state,
-                     double *x,
-                     double *y)
+rc_vec2 rc_front_middle(const rc_vehicle_params *params, const rc_vehicle_state *state)
 {
     double dist = 0.5 * (params->lf - params->lr) + 0.5 * params->length;
-    *x = state->x + dist * rcm_cos(state->yaw);
-    *y = state->y + dist * rcm_sin(state->yaw);
+    return rc_vec(state->x + dist * rcm_cos(state->yaw), state->y + dist * rcm_sin(state->yaw));
 }
 
 static void rc_event_clear(rc_event *event)
@@ -177,16 +173,15 @@ static int rc_emit_lines(const rc_race *race,
 {
     int car;
     for (car = 0; car < race->car_count; ++car) {
-        double x1;
-        double y1;
+        rc_vec2 front1;
         int line;
-        rc_front_middle(&race->params[car], &after[car], &x1, &y1);
+        front1 = rc_front_middle(&race->params[car], &after[car]);
         for (line = 0; line < race->track->line_count; ++line) {
             double fraction;
             rc_vec2 hit;
             int direction;
             if (rc_line_cross(race->track, line, rc_vec(race->front_x[car], race->front_y[car]),
-                              rc_vec(x1, y1), &fraction, &hit, &direction)) {
+                              front1, &fraction, &hit, &direction)) {
                 rc_event event;
                 rc_event_clear(&event);
                 event.type = RC_EVENT_LINE_CROSSED;
@@ -229,7 +224,8 @@ rc_status rc_race_tick_events(rc_race *race, rc_event *events, int event_cap, in
             }
         }
     }
-    rc_contact_resolve(race->params, staged, race->car_count, race->track, &race->contact, &log);
+    rc_contact_resolve(race->params, staged, race->car_count, race->track, &race->contact, &log,
+                       NULL);
     for (car = 0; car < race->car_count; ++car) {
         if (!rc_state_finite(&staged[car])) {
             return RC_ERR_STATE;
@@ -246,9 +242,10 @@ rc_status rc_race_tick_events(rc_race *race, rc_event *events, int event_cap, in
         return RC_ERR_BUFFER;
     }
     for (car = 0; car < race->car_count; ++car) {
+        rc_vec2 front = rc_front_middle(&race->params[car], &staged[car]);
         race->state[car] = staged[car];
-        rc_front_middle(&race->params[car], &race->state[car], &race->front_x[car],
-                        &race->front_y[car]);
+        race->front_x[car] = front.x;
+        race->front_y[car] = front.y;
     }
     race->tick += 1;
     if (event_count != NULL) {

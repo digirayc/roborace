@@ -169,22 +169,25 @@ void rc_contact_solve_velocity(const rc_vehicle_params *params,
                                const rc_contact_params *contact,
                                int *rounds_out,
                                rc_impulse_log *log);
-void rc_front_middle(const rc_vehicle_params *params,
-                     const rc_vehicle_state *state,
-                     double *x,
-                     double *y);
+rc_vec2 rc_front_middle(const rc_vehicle_params *params, const rc_vehicle_state *state);
 rc_status rc_race_tick_events(rc_race *race, rc_event *events, int event_cap, int *event_count);
 void rc_contact_solve_position(const rc_vehicle_params *params,
                                rc_vehicle_state *states,
                                int car_count,
                                const rc_track *track,
                                int *passes_out);
+typedef struct rc_solve_stats {
+    int rounds;
+    int passes;
+} rc_solve_stats;
+
 void rc_contact_resolve(const rc_vehicle_params *params,
                         rc_vehicle_state *states,
                         int car_count,
                         const rc_track *track,
                         const rc_contact_params *contact,
-                        rc_impulse_log *log);
+                        rc_impulse_log *log,
+                        rc_solve_stats *stats);
 rc_status rc_race_tick(rc_race *race);
 double rc_contact_max_depth(const rc_vehicle_params *params,
                             const rc_vehicle_state *states,

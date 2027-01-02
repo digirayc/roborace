@@ -49,12 +49,17 @@ static double rc_signed_to_cross(const rc_track *track, int i, rc_vec2 p)
                       rc_vec(track->dir_x[i], track->dir_y[i]));
 }
 
-static rc_vec2 rc_wall_point(const rc_track *track, int side, int i)
+typedef struct rc_wall_ref {
+    int side;
+    int index;
+} rc_wall_ref;
+
+static rc_vec2 rc_wall_point(const rc_track *track, rc_wall_ref ref)
 {
-    if (side == 0) {
-        return rc_vec(track->left_x[i], track->left_y[i]);
+    if (ref.side == 0) {
+        return rc_vec(track->left_x[ref.index], track->left_y[ref.index]);
     }
-    return rc_vec(track->right_x[i], track->right_y[i]);
+    return rc_vec(track->right_x[ref.index], track->right_y[ref.index]);
 }
 
 static void rc_box_reset(rc_wall_box *box)
@@ -110,8 +115,8 @@ static void rc_fill_group_boxes(rc_track *track)
             }
             for (i = begin; i < end; ++i) {
                 int next = rc_next_index(i, n);
-                rc_box_add(box, rc_wall_point(track, side, i), &started);
-                rc_box_add(box, rc_wall_point(track, side, next), &started);
+                rc_box_add(box, rc_wall_point(track, (rc_wall_ref){side, i}), &started);
+                rc_box_add(box, rc_wall_point(track, (rc_wall_ref){side, next}), &started);
             }
         }
     }
@@ -198,14 +203,14 @@ static int rc_segments_touch(rc_vec2 a, rc_vec2 b, rc_vec2 c, rc_vec2 d)
     return 0;
 }
 
-static int rc_wall_share(int n, int side_a, int i, int side_b, int j)
+static int rc_wall_share(int n, rc_wall_ref a, rc_wall_ref b)
 {
-    int i1 = rc_next_index(i, n);
-    int j1 = rc_next_index(j, n);
-    if (side_a != side_b) {
+    int i1 = rc_next_index(a.index, n);
+    int j1 = rc_next_index(b.index, n);
+    if (a.side != b.side) {
         return 0;
     }
-    return i == j || i == j1 || i1 == j || i1 == j1;
+    return a.index == b.index || a.index == j1 || i1 == b.index || i1 == j1;
 }
 
 static rc_status rc_validate_input(const rc_track_point *points,
@@ -293,10 +298,10 @@ static rc_status rc_validate_geometry(const rc_track *track)
 
     for (i = 0; i < n; ++i) {
         int next = rc_next_index(i, n);
-        rc_vec2 left_i = rc_wall_point(track, 0, i);
-        rc_vec2 left_n = rc_wall_point(track, 0, next);
-        rc_vec2 right_i = rc_wall_point(track, 1, i);
-        rc_vec2 right_n = rc_wall_point(track, 1, next);
+        rc_vec2 left_i = rc_wall_point(track, (rc_wall_ref){0, i});
+        rc_vec2 left_n = rc_wall_point(track, (rc_wall_ref){0, next});
+        rc_vec2 right_i = rc_wall_point(track, (rc_wall_ref){1, i});
+        rc_vec2 right_n = rc_wall_point(track, (rc_wall_ref){1, next});
         double left_len = rc_vec_len(rc_vec_sub(left_n, left_i));
         double right_len = rc_vec_len(rc_vec_sub(right_n, right_i));
 
@@ -316,8 +321,9 @@ static rc_status rc_validate_geometry(const rc_track *track)
 
     for (side_a = 0; side_a < 2; ++side_a) {
         for (i = 0; i < n; ++i) {
-            rc_vec2 a = rc_wall_point(track, side_a, i);
-            rc_vec2 b = rc_wall_point(track, side_a, rc_next_index(i, n));
+            int next_i = rc_next_index(i, n);
+            rc_vec2 a = rc_wall_point(track, (rc_wall_ref){side_a, i});
+            rc_vec2 b = rc_wall_point(track, (rc_wall_ref){side_a, next_i});
             rc_wall_box seg = rc_segment_box(a, b);
             for (side_b = side_a; side_b < 2; ++side_b) {
                 for (g = 0; g < track->group_count; ++g) {
@@ -332,16 +338,18 @@ static rc_status rc_validate_geometry(const rc_track *track)
                         end = n;
                     }
                     for (j = begin; j < end; ++j) {
+                        int next_j;
                         rc_vec2 c;
                         rc_vec2 d;
                         if (side_b == side_a && j <= i) {
                             continue;
                         }
-                        if (rc_wall_share(n, side_a, i, side_b, j)) {
+                        if (rc_wall_share(n, (rc_wall_ref){side_a, i}, (rc_wall_ref){side_b, j})) {
                             continue;
                         }
-                        c = rc_wall_point(track, side_b, j);
-                        d = rc_wall_point(track, side_b, rc_next_index(j, n));
+                        next_j = rc_next_index(j, n);
+                        c = rc_wall_point(track, (rc_wall_ref){side_b, j});
+                        d = rc_wall_point(track, (rc_wall_ref){side_b, next_j});
                         if (rc_segments_touch(a, b, c, d)) {
                             return RC_ERR_TRACK;
                         }
@@ -354,7 +362,7 @@ static rc_status rc_validate_geometry(const rc_track *track)
     for (i = 0; i < n; ++i) {
         int prev = rc_prev_index(i, n);
         for (side_a = 0; side_a < 2; ++side_a) {
-            rc_vec2 p = rc_wall_point(track, side_a, i);
+            rc_vec2 p = rc_wall_point(track, (rc_wall_ref){side_a, i});
             rc_vec2 outward = (side_a == 0) ? rc_vec(track->nrm_x[i], track->nrm_y[i])
                                             : rc_vec(-track->nrm_x[i], -track->nrm_y[i]);
             rc_vec2 q = rc_vec_add(p, rc_vec_scale(outward, RC_TRACK_SOLID_MIN));
@@ -372,13 +380,15 @@ static rc_status rc_validate_geometry(const rc_track *track)
                         end = n;
                     }
                     for (j = begin; j < end; ++j) {
+                        int next_j;
                         rc_vec2 a;
                         rc_vec2 b;
                         if (side_a == side_b && (j == i || j == prev)) {
                             continue;
                         }
-                        a = rc_wall_point(track, side_b, j);
-                        b = rc_wall_point(track, side_b, rc_next_index(j, n));
+                        next_j = rc_next_index(j, n);
+                        a = rc_wall_point(track, (rc_wall_ref){side_b, j});
+                        b = rc_wall_point(track, (rc_wall_ref){side_b, next_j});
                         if (rc_segments_touch(p, q, a, b)) {
                             return RC_ERR_TRACK;
                         }
@@ -451,11 +461,11 @@ rc_status rc_track_locate(const rc_track *track,
         if (!(s0 >= 0.0 && s1 < 0.0)) {
             continue;
         }
-        left_cross = rc_vec_cross(rc_vec_sub(rc_wall_point(track, 0, next), rc_wall_point(track, 0, i)),
-                                  rc_vec_sub(p, rc_wall_point(track, 0, i)));
+        left_cross = rc_vec_cross(rc_vec_sub(rc_wall_point(track, (rc_wall_ref){0, next}), rc_wall_point(track, (rc_wall_ref){0, i})),
+                                  rc_vec_sub(p, rc_wall_point(track, (rc_wall_ref){0, i})));
         right_cross =
-            rc_vec_cross(rc_vec_sub(rc_wall_point(track, 1, next), rc_wall_point(track, 1, i)),
-                         rc_vec_sub(p, rc_wall_point(track, 1, i)));
+            rc_vec_cross(rc_vec_sub(rc_wall_point(track, (rc_wall_ref){1, next}), rc_wall_point(track, (rc_wall_ref){1, i})),
+                         rc_vec_sub(p, rc_wall_point(track, (rc_wall_ref){1, i})));
         if (left_cross <= 0.0 && right_cross >= 0.0) {
             found = i;
             d0 = s0;

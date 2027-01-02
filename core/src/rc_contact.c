@@ -47,37 +47,40 @@ void rc_body_build(const rc_vehicle_params *params, const rc_vehicle_state *stat
     }
 }
 
-static void rc_project(const rc_body *body, rc_vec2 axis, double *min_out, double *max_out)
+typedef struct rc_span {
+    double min;
+    double max;
+} rc_span;
+
+static rc_span rc_project(const rc_body *body, rc_vec2 axis)
 {
+    rc_span span;
     int i;
     double v = rc_dot(body->corner_x[0], body->corner_y[0], axis.x, axis.y);
-    *min_out = v;
-    *max_out = v;
+    span.min = v;
+    span.max = v;
     for (i = 1; i < 4; ++i) {
         v = rc_dot(body->corner_x[i], body->corner_y[i], axis.x, axis.y);
-        if (v < *min_out) {
-            *min_out = v;
+        if (v < span.min) {
+            span.min = v;
         }
-        if (v > *max_out) {
-            *max_out = v;
+        if (v > span.max) {
+            span.max = v;
         }
     }
+    return span;
 }
 
 static double rc_overlap_on_axis(const rc_body *a, const rc_body *b, rc_vec2 axis)
 {
-    double amin;
-    double amax;
-    double bmin;
-    double bmax;
-    rc_project(a, axis, &amin, &amax);
-    rc_project(b, axis, &bmin, &bmax);
-    if (amax < bmin || bmax < amin) {
+    rc_span sa = rc_project(a, axis);
+    rc_span sb = rc_project(b, axis);
+    if (sa.max < sb.min || sb.max < sa.min) {
         return -1.0;
     }
     {
-        double o1 = amax - bmin;
-        double o2 = bmax - amin;
+        double o1 = sa.max - sb.min;
+        double o2 = sb.max - sa.min;
         return (o1 < o2) ? o1 : o2;
     }
 }
@@ -321,13 +324,26 @@ static double rc_box_dist2(rc_vec2 p, rc_wall_box box)
     return dx * dx + dy * dy;
 }
 
-static int rc_seg_farther(rc_vec2 p, rc_vec2 a, rc_vec2 b, double best2)
+typedef struct rc_wall_seg_pts {
+    rc_vec2 a;
+    rc_vec2 b;
+} rc_wall_seg_pts;
+
+typedef struct rc_wall_hit {
+    double best2;
+    int have;
+    int side;
+    int index;
+    rc_vec2 q;
+} rc_wall_hit;
+
+static int rc_seg_farther(rc_vec2 p, rc_wall_seg_pts seg, double best2)
 {
     rc_wall_box box;
-    box.min_x = a.x < b.x ? a.x : b.x;
-    box.max_x = a.x < b.x ? b.x : a.x;
-    box.min_y = a.y < b.y ? a.y : b.y;
-    box.max_y = a.y < b.y ? b.y : a.y;
+    box.min_x = seg.a.x < seg.b.x ? seg.a.x : seg.b.x;
+    box.max_x = seg.a.x < seg.b.x ? seg.b.x : seg.a.x;
+    box.min_y = seg.a.y < seg.b.y ? seg.a.y : seg.b.y;
+    box.max_y = seg.a.y < seg.b.y ? seg.b.y : seg.a.y;
     return rc_box_dist2(p, box) > best2;
 }
 
@@ -336,11 +352,7 @@ static void rc_scan_wall_range(const rc_track *track,
                                int begin,
                                int end,
                                rc_vec2 p,
-                               double *best2,
-                               int *have,
-                               int *best_side,
-                               int *best_i,
-                               rc_vec2 *best_q,
+                               rc_wall_hit *hit,
                                int limit)
 {
     int i;
@@ -379,7 +391,8 @@ static void rc_scan_wall_range(const rc_track *track,
             aby = track->right_dy[i];
             len2 = track->right_len2[i];
         }
-        if ((limit || *have) && rc_seg_farther(p, rc_vec(ax, ay), rc_vec(bx, by), *best2)) {
+        if ((limit || hit->have) &&
+            rc_seg_farther(p, (rc_wall_seg_pts){rc_vec(ax, ay), rc_vec(bx, by)}, hit->best2)) {
             continue;
         }
         apx = p.x - ax;
@@ -398,13 +411,13 @@ static void rc_scan_wall_range(const rc_track *track,
         dx = p.x - qx;
         dy = p.y - qy;
         dist2 = dx * dx + dy * dy;
-        if (!*have || dist2 < *best2) {
-            *have = 1;
-            *best2 = dist2;
-            *best_side = side;
-            *best_i = i;
-            best_q->x = qx;
-            best_q->y = qy;
+        if (!hit->have || dist2 < hit->best2) {
+            hit->have = 1;
+            hit->best2 = dist2;
+            hit->side = side;
+            hit->index = i;
+            hit->q.x = qx;
+            hit->q.y = qy;
         }
     }
 }
@@ -426,29 +439,36 @@ RC_INLINE int rc_aabb_farther(rc_vec2 p, rc_wall_box box, double best2)
     return dx * dx + dy * dy > best2;
 }
 
-RC_INLINE void rc_wall_seg(const rc_track *track, int side, int i, rc_vec2 *a, rc_vec2 *b)
+typedef struct rc_wall_ref {
+    int side;
+    int index;
+} rc_wall_ref;
+
+RC_INLINE rc_wall_seg_pts rc_wall_seg(const rc_track *track, rc_wall_ref ref)
 {
-    int n = rc_next_index(i, track->point_count);
-    if (side == 0) {
-        *a = rc_vec(track->left_x[i], track->left_y[i]);
-        *b = rc_vec(track->left_x[n], track->left_y[n]);
+    rc_wall_seg_pts seg;
+    int n = rc_next_index(ref.index, track->point_count);
+    if (ref.side == 0) {
+        seg.a = rc_vec(track->left_x[ref.index], track->left_y[ref.index]);
+        seg.b = rc_vec(track->left_x[n], track->left_y[n]);
     } else {
-        *a = rc_vec(track->right_x[i], track->right_y[i]);
-        *b = rc_vec(track->right_x[n], track->right_y[n]);
+        seg.a = rc_vec(track->right_x[ref.index], track->right_y[ref.index]);
+        seg.b = rc_vec(track->right_x[n], track->right_y[n]);
     }
+    return seg;
 }
 
-RC_INLINE rc_vec2 rc_inward_at(const rc_track *track, int side, int i)
+RC_INLINE rc_vec2 rc_inward_at(const rc_track *track, rc_wall_ref ref)
 {
-    if (side == 0) {
-        return rc_vec(-track->nrm_x[i], -track->nrm_y[i]);
+    if (ref.side == 0) {
+        return rc_vec(-track->nrm_x[ref.index], -track->nrm_y[ref.index]);
     }
-    return rc_vec(track->nrm_x[i], track->nrm_y[i]);
+    return rc_vec(track->nrm_x[ref.index], track->nrm_y[ref.index]);
 }
 
-static rc_vec2 rc_solid_normal(rc_vec2 a, rc_vec2 b, int side)
+static rc_vec2 rc_solid_normal(rc_wall_seg_pts seg, int side)
 {
-    rc_vec2 dir = rc_vec_sub(b, a);
+    rc_vec2 dir = rc_vec_sub(seg.b, seg.a);
     rc_vec2 left = rc_vec(-dir.y, dir.x);
     if (side == 0) {
         return left;
@@ -463,7 +483,11 @@ RC_INLINE int rc_corner_solid(const rc_track *track, int side, int seg, rc_vec2 
     int next = rc_next_index(seg, track->point_count);
     int shared = -1;
 
-    rc_wall_seg(track, side, seg, &a, &b);
+    {
+        rc_wall_seg_pts seg_pts = rc_wall_seg(track, (rc_wall_ref){side, seg});
+        a = seg_pts.a;
+        b = seg_pts.b;
+    }
     if (q.x == a.x && q.y == a.y) {
         shared = seg;
     } else if (q.x == b.x && q.y == b.y) {
@@ -477,13 +501,19 @@ RC_INLINE int rc_corner_solid(const rc_track *track, int side, int seg, rc_vec2 
         rc_vec2 n0;
         rc_vec2 n1;
         int prev = rc_prev_index(shared, track->point_count);
-        rc_wall_seg(track, side, prev, &prev_a, &prev_b);
-        rc_wall_seg(track, side, shared, &next_a, &next_b);
-        n0 = rc_solid_normal(prev_a, prev_b, side);
-        n1 = rc_solid_normal(next_a, next_b, side);
+        {
+            rc_wall_seg_pts prev_seg = rc_wall_seg(track, (rc_wall_ref){side, prev});
+            rc_wall_seg_pts next_seg = rc_wall_seg(track, (rc_wall_ref){side, shared});
+            prev_a = prev_seg.a;
+            prev_b = prev_seg.b;
+            next_a = next_seg.a;
+            next_b = next_seg.b;
+        }
+        n0 = rc_solid_normal((rc_wall_seg_pts){prev_a, prev_b}, side);
+        n1 = rc_solid_normal((rc_wall_seg_pts){next_a, next_b}, side);
         return rc_vec_dot(rc_vec_sub(p, q), rc_vec_add(n0, n1)) > 0.0;
     }
-    return rc_vec_dot(rc_vec_sub(p, q), rc_solid_normal(a, b, side)) > 0.0;
+    return rc_vec_dot(rc_vec_sub(p, q), rc_solid_normal((rc_wall_seg_pts){a, b}, side)) > 0.0;
 }
 
 RC_INLINE int rc_point_in_body(const rc_body *body, rc_vec2 p)
@@ -557,8 +587,6 @@ int rc_detect_car_wall(const rc_track *track, const rc_body *body, int skip, rc_
         if (skip && track->group_count > 0) {
             int seed_side = 0;
             int seed_g = 0;
-            int seed_i = 0;
-            rc_vec2 seed_q = rc_vec(0.0, 0.0);
             double seed_d = rc_box_dist2(p, track->left_box[0]);
             for (side = 0; side < 2; ++side) {
                 for (g = 0; g < track->group_count; ++g) {
@@ -578,8 +606,15 @@ int rc_detect_car_wall(const rc_track *track, const rc_body *body, int skip, rc_
                 if (end > n) {
                     end = n;
                 }
-                rc_scan_wall_range(track, seed_side, begin, end, p, &best2, &seed_have, &seed_side,
-                                   &seed_i, &seed_q, 0);
+                rc_wall_hit seed_hit;
+                seed_hit.best2 = best2;
+                seed_hit.have = seed_have;
+                seed_hit.side = seed_side;
+                seed_hit.index = 0;
+                seed_hit.q = rc_vec(0.0, 0.0);
+                rc_scan_wall_range(track, seed_side, begin, end, p, &seed_hit, 0);
+                best2 = seed_hit.best2;
+                seed_have = seed_hit.have;
             }
             /* The seed only supplies a skip radius. The ordered scan below keeps the old tie. */
             have = 0;
@@ -600,8 +635,18 @@ int rc_detect_car_wall(const rc_track *track, const rc_body *body, int skip, rc_
                 if (end > n) {
                     end = n;
                 }
-                rc_scan_wall_range(track, side, begin, end, p, &best2, &have, &best_side, &best_i,
-                                   &best_q, seed_have);
+                rc_wall_hit hit;
+                hit.best2 = best2;
+                hit.have = have;
+                hit.side = best_side;
+                hit.index = best_i;
+                hit.q = best_q;
+                rc_scan_wall_range(track, side, begin, end, p, &hit, seed_have);
+                best2 = hit.best2;
+                have = hit.have;
+                best_side = hit.side;
+                best_i = hit.index;
+                best_q = hit.q;
             }
         }
         if (have && rc_corner_solid(track, best_side, best_i, p, best_q) && count < cap) {
@@ -610,7 +655,7 @@ int rc_detect_car_wall(const rc_track *track, const rc_body *body, int skip, rc_
             if (len > 0.0) {
                 nrm = rc_vec_scale(rc_vec_sub(p, best_q), 1.0 / len);
             } else {
-                nrm = rc_vec_scale(rc_inward_at(track, best_side, best_i), -1.0);
+                nrm = rc_vec_scale(rc_inward_at(track, (rc_wall_ref){best_side, best_i}), -1.0);
             }
             out[count].car_a = 0;
             out[count].car_b = -1;
@@ -655,7 +700,7 @@ int rc_detect_car_wall(const rc_track *track, const rc_body *body, int skip, rc_
                 if (!rc_point_in_body(body, w)) {
                     continue;
                 }
-                inward = rc_inward_at(track, side, i);
+                inward = rc_inward_at(track, (rc_wall_ref){side, i});
                 for (face = 0; face < 4; ++face) {
                     rc_vec2 outward = rc_face_normal(body, face);
                     double cosine = rc_vec_dot(outward, rc_vec_scale(inward, -1.0));
@@ -797,7 +842,7 @@ static rc_vec2 rc_solve_point(const rc_vehicle_params *pa,
     double un;
     double ut;
     rc_vec2 ra = rc_vec(p.x - sa->x, p.y - sa->y);
-    rc_vec2 rb = rc_vec(0.0, 0.0);
+    rc_vec2 rb;
     double ran = rc_vec_cross(ra, n);
     double rat = rc_vec_cross(ra, t);
     double rbn = 0.0;
@@ -1242,15 +1287,21 @@ void rc_contact_resolve(const rc_vehicle_params *params,
                         int car_count,
                         const rc_track *track,
                         const rc_contact_params *contact,
-                        rc_impulse_log *log)
+                        rc_impulse_log *log,
+                        rc_solve_stats *stats)
 {
     rc_manifold mans[RC_MAX_MANIFOLDS];
     int nm = rc_collect_manifolds(params, states, car_count, track, mans, RC_MAX_MANIFOLDS);
     int m;
     int p;
     double worst = 0.0;
+    int *rounds_out = (stats != NULL) ? &stats->rounds : NULL;
+    int *passes_out = (stats != NULL) ? &stats->passes : NULL;
 
-    rc_velocity_on_manifolds(params, states, car_count, contact, mans, nm, NULL, log);
+    rc_velocity_on_manifolds(params, states, car_count, contact, mans, nm, rounds_out, log);
+    if (passes_out != NULL) {
+        *passes_out = 0;
+    }
     for (m = 0; m < nm; ++m) {
         for (p = 0; p < mans[m].count; ++p) {
             if (mans[m].point[p].depth > worst) {
@@ -1261,7 +1312,7 @@ void rc_contact_resolve(const rc_vehicle_params *params,
     /* Velocity solving does not move the cars. A first position pass would see
      * the same contacts and, within the slop, leave the poses unchanged. */
     if (worst > RC_CONTACT_SLOP && worst - RC_CONTACT_SLOP > 1.0e-12) {
-        rc_contact_solve_position(params, states, car_count, track, NULL);
+        rc_contact_solve_position(params, states, car_count, track, passes_out);
     }
 }
 

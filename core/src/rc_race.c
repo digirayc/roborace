@@ -86,7 +86,11 @@ rc_status rc_race_init(rc_race *race,
         race->state[i] = states[i];
         race->command[i].target_steering_angle = 0.0;
         race->command[i].target_acceleration = 0.0;
-        rc_front_middle(&race->params[i], &race->state[i], &race->front_x[i], &race->front_y[i]);
+        {
+            rc_vec2 front = rc_front_middle(&race->params[i], &race->state[i]);
+            race->front_x[i] = front.x;
+            race->front_y[i] = front.y;
+        }
     }
     return RC_OK;
 }

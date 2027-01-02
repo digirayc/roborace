@@ -48,7 +48,11 @@ int main(void)
     command.target_steering_angle = 0.0;
     command.target_acceleration = 0.0;
     RC_CHECK_STATUS(rc_race_set_commands(&race, &command, 1), RC_OK);
-    rc_front_middle(&params, &race.state[0], &front_x, &front_y);
+    {
+        rc_vec2 front = rc_front_middle(&params, &race.state[0]);
+        front_x = front.x;
+        front_y = front.y;
+    }
     start_side = rc_side_of_line(&track, 0, front_x, front_y);
     {
         double start_front = front_x;
@@ -96,7 +100,11 @@ int main(void)
         race.front_x[0] = 4.9992;
         race.front_y[0] = 1.50;
         RC_CHECK_STATUS(rc_race_tick_events(&race, events, RC_MAX_EVENTS_PER_DRIVER_STEP, &n), RC_OK);
-        rc_front_middle(&params, &race.state[0], &x1, &y1);
+        {
+            rc_vec2 front1 = rc_front_middle(&params, &race.state[0]);
+            x1 = front1.x;
+            y1 = front1.y;
+        }
         RC_CHECK(race.front_x[0] >= 5.0);
         t = (5.0 - 4.9992) / (x1 - 4.9992);
         hy = 1.50 + t * (y1 - 1.50);
@@ -113,7 +121,11 @@ int main(void)
     state = rc_fixture_pose(4.4, 0.0, 0.0);
     state.vx = 4.0;
     RC_CHECK_STATUS(rc_race_init(&race, &params, 1, &state, 1, &track, &contact), RC_OK);
-    rc_front_middle(&params, &race.state[0], &front_x, &front_y);
+    {
+        rc_vec2 front = rc_front_middle(&params, &race.state[0]);
+        front_x = front.x;
+        front_y = front.y;
+    }
     start_side = rc_side_of_line(&track, 0, front_x, front_y);
     sum = 0;
     crossings = 0;
@@ -146,7 +158,11 @@ int main(void)
             RC_CHECK(events[i].impulse == 0.0);
         }
     }
-    rc_front_middle(&params, &race.state[0], &front_x, &front_y);
+    {
+        rc_vec2 front = rc_front_middle(&params, &race.state[0]);
+        front_x = front.x;
+        front_y = front.y;
+    }
     end_side = rc_side_of_line(&track, 0, front_x, front_y);
     RC_CHECK(crossings >= 2);
     RC_CHECK(sum == (end_side - start_side) / 2);

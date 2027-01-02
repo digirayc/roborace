@@ -94,7 +94,11 @@ static int rc_commit_solved(rc_race *race, const rc_vehicle_state *staged, int n
             return 0;
         }
         race->state[i] = staged[i];
-        rc_front_middle(&race->params[i], &race->state[i], &race->front_x[i], &race->front_y[i]);
+        {
+            rc_vec2 front = rc_front_middle(&race->params[i], &race->state[i]);
+            race->front_x[i] = front.x;
+            race->front_y[i] = front.y;
+        }
     }
     race->tick += 1;
     return 1;
@@ -341,9 +345,10 @@ int main(void)
         for (pi = 0; pi < 2; ++pi) {
             static rc_track skip_track;
             int sample;
+            rc_vehicle_params params;
             RC_CHECK(rc_fixture_load_track(paths[pi], &skip_track));
+            RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
             for (sample = 0; sample < 50000; ++sample) {
-                rc_vehicle_params params;
                 rc_vehicle_state state;
                 rc_body body;
                 rc_manifold skip_m[8];
@@ -352,7 +357,6 @@ int main(void)
                 int nf;
                 int idx = (int)(rc_rng_next() % (uint64_t)skip_track.point_count);
                 double lat = rc_rng_span(-1.6, 1.6);
-                RC_CHECK_STATUS(rc_preset_default(&params), RC_OK);
                 state = rc_place_on_track(&skip_track, idx, lat,
                                           rc_rng_span(-3.141592653589793, 3.141592653589793));
                 rc_body_build(&params, &state, &body);
@@ -435,9 +439,11 @@ int main(void)
                         rc_manifold wall[8];
                         double now;
                         RC_CHECK_STATUS(rc_race_tick(&race), RC_OK);
-                        rc_body_build(&params, &race.state[0], &body);
-                        if (rc_detect_car_wall(&slide_track, &body, 1, wall, 8) > 0) {
-                            slide_hits += 1;
+                        if (slide_hits == 0) {
+                            rc_body_build(&params, &race.state[0], &body);
+                            if (rc_detect_car_wall(&slide_track, &body, 1, wall, 8) > 0) {
+                                slide_hits = 1;
+                            }
                         }
                         now = hypot(race.state[0].vx, race.state[0].vy);
                         if (now < 0.75 * prev) {
@@ -648,26 +654,25 @@ int main(void)
                     double depth;
                     double e0;
                     double e1;
-                    int rounds = 0;
-                    int passes = 0;
+                    rc_solve_stats stats;
+                    stats.rounds = 0;
+                    stats.passes = 0;
                     for (i = 0; i < n; ++i) {
                         staged[i] = race.state[i];
                         RC_CHECK_STATUS(rc_vehicle_step(&params[i], &commands[i], &staged[i]), RC_OK);
                     }
                     e0 = rc_energy(params, staged, n);
-                    rc_contact_solve_velocity(params, staged, n, &race_track, &race_contact, &rounds,
-                                              NULL);
-                    rc_contact_solve_position(params, staged, n, &race_track, &passes);
+                    rc_contact_resolve(params, staged, n, &race_track, &race_contact, NULL, &stats);
                     e1 = rc_energy(params, staged, n);
                     if (e1 > e0 + 1e-12 * (1.0 + e0)) {
                         rc_fail_seed("race energy", race_seed, step);
                         return 1;
                     }
-                    if (rounds > max_rounds) {
-                        max_rounds = rounds;
+                    if (stats.rounds > max_rounds) {
+                        max_rounds = stats.rounds;
                     }
-                    if (passes > max_passes) {
-                        max_passes = passes;
+                    if (stats.passes > max_passes) {
+                        max_passes = stats.passes;
                     }
                     RC_CHECK(rc_commit_solved(&race, staged, n));
                     depth = rc_contact_max_depth(params, race.state, n, &race_track);
@@ -739,29 +744,29 @@ int main(void)
         RC_CHECK_STATUS(rc_race_set_commands(&race, commands, 8), RC_OK);
         for (step = 0; step < 1000; ++step) {
             rc_vehicle_state before[8];
-            int rounds = 0;
-            int passes = 0;
+            rc_solve_stats stats;
             double depth;
             double e0;
             double e1;
+            stats.rounds = 0;
+            stats.passes = 0;
             for (i = 0; i < 8; ++i) {
                 before[i] = race.state[i];
                 RC_CHECK_STATUS(rc_vehicle_step(&params[i], &commands[i], &before[i]), RC_OK);
             }
             e0 = rc_energy(params, before, 8);
-            rc_contact_solve_velocity(params, before, 8, &track, &pile, &rounds, NULL);
-            rc_contact_solve_position(params, before, 8, &track, &passes);
+            rc_contact_resolve(params, before, 8, &track, &pile, NULL, &stats);
             e1 = rc_energy(params, before, 8);
             if (e1 > e0 + 1e-12 * (1.0 + e0)) {
                 rc_fail_seed("pile energy", pile_seed, step);
                 return 1;
             }
             RC_CHECK(rc_commit_solved(&race, before, 8));
-            if (rounds > max_rounds) {
-                max_rounds = rounds;
+            if (stats.rounds > max_rounds) {
+                max_rounds = stats.rounds;
             }
-            if (passes > max_passes) {
-                max_passes = passes;
+            if (stats.passes > max_passes) {
+                max_passes = stats.passes;
             }
             depth = rc_contact_max_depth(params, race.state, 8, &track);
             if (depth > worst) {
@@ -864,7 +869,7 @@ int main(void)
                 pts[7] = (rc_track_point){0.0, 1.5, 0.6, 0.6};
                 RC_CHECK_STATUS(rc_track_build(&corner, pts, 8, lines, 1), RC_OK);
             }
-            rc_rng_seed(seed ^ 0xC0A4EULL ^ (uint64_t)i);
+            rc_rng_seed(seed ^ (uint64_t)0xC0A4E ^ (uint64_t)i);
             mismatch = 0;
             checked = 0;
             for (sample = 0; sample < 4000; ++sample) {
